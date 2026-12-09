@@ -345,7 +345,9 @@ public partial class Main : Node2D
 	private void ApplyInfluenceVisuals()
 	{
 		var tint = Influence.Tint(_influenceTier);
-		_titleLabel.Text = $"VibeGame - {Influence.TierName(_influenceTier)}";
+		// fix/ui-pass: the title stays "Sunny Acres" now — the
+		// tier name lives in the Influence label, which UpdateUi
+		// refreshes every frame.
 		_homeSprite.Modulate = tint;
 		UpdateGate();
 		foreach (var tile in _groundTiles)

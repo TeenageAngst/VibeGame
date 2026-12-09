@@ -1,3 +1,77 @@
+# VibeGame fork — fix/ui-pass slice notes (2026-12-09)
+
+Branch `fix/ui-pass`, merged to fork master 2026-12-09 (see
+PLAYTEST.md "fix/ui-pass" sections for the evidence). Darnell
+playtested the wild-expansion branch himself and his top complaint
+was the UI: too many text boxes, tiny font, hard to track what is
+going on — "like dwarf fortress but worse." This slice is
+presentation only: no gameplay or mechanic changes — same keys,
+prices, recipes, ranges, quests, dialogue content. No images or
+videos made in this slice (0).
+
+## What changed
+
+- One consolidated status bar (Main.cs `_Ready` rebuilds the scene
+  HUD in code; the scene file is untouched): a single top-wide
+  panel, four compact rows at 20–22px. Row A: title "Sunny Acres",
+  area, Influence label + bar. Row B: energy, bag (gold / corn /
+  strange corn / seeds / strange seeds), plots ready/growing. Row C:
+  gathered resources + consumables. Row D: helper / hoe, swing.
+  The old 10-row stack (Title, Energy, Area, Influence, bar,
+  Resources, Helper, Status, Swing, Hint) and the permanent hint
+  line are gone.
+- One fading message feed (Main.Ui.cs `BuildMessageFeed` /
+  `Flash`): top-right under the bar, at most 3 entries, 18px
+  right-aligned with outline, 5s TTL fading over the last 1.5s.
+  Every Flash in the game — gathers, sales, quests, tier unlocks —
+  lands here. The old `_lastMessage` glued onto the status line is
+  gone.
+- Controls behind a help overlay on H (Main.Ui.cs
+  `BuildHelpOverlay`): centred panel, full controls list, footer
+  "H — close · Esc — close". Modal like the shop (owns keys,
+  blocks movement, Esc closes before quitting). The only
+  instructional text left on screen is a tiny "H — help"
+  affordance, bottom-right, 16px at 60% opacity.
+- Shop / craft / dialogue are distinct panels with clear headers
+  and larger type: shop "Bram's Shop" + quote subtitle, craft
+  "Crafting — Workbench" + quote subtitle, both 24px titles /
+  20px body, centred; dialogue bottom-centre with a 22px name,
+  20px text, and an in-panel "E — next line · Esc — close"
+  footer. PanelStyle gained rounded corners (8) and content
+  margins (16). The old shop-panel overlap with the HUD status
+  line is gone — all three panels clear the bar.
+- Influence label omits the tier name at tier 0 (it is "Sunny
+  Acres", same as the title); the tier name appears from tier 1.
+  The helper line is status only now ("Helper: none · Hoe:
+  plain") — the how-to lives in the help overlay.
+
+## Round-1 defect, fixed on the same branch before merge
+
+The first playtest (ui5) showed the bar and the shop/craft panels
+wider than the 1280px viewport: row C ran off the right edge and
+dragged the whole panel (and the Influence bar) with it, and the
+shop/craft bag lines were cut after "Ore:". Cause: HBox rows do
+not wrap or shrink, and a panel sizes to its widest child. Fix:
+bar split from three rows into four with a shorter helper line;
+shop gold line split in two, craft bag line in three; shop/craft/
+help panels shifted down to clear the taller bar. Re-playtest
+(ui5b) passed all 5 checks — all four rows and all split bag
+lines fully inside the window, Influence bar track ending 18px
+inside the right edge, no panel overlapping the bar.
+
+## Left rough (not this slice)
+
+- NPC name tags float well above their sprites and can render on
+  top of the translucent status bar when an NPC walks near the top
+  of the screen — pre-existing cosmetic.
+- The feed sits top-right under the bar; at wider windows it stays
+  pinned to the right edge, which is fine, but it has no panel
+  background — it relies on the text outline to read over the
+  world. Fine at 1280x720; re-check if the art gets busier.
+- The window-close SIGSEGV under llvmpipe persists (known VM
+  teardown artifact; Esc quits clean, exit 0). Still needs a real
+  Windows check, like before.
+
 # VibeGame fork — feat/villagers slice notes (2026-12-09)
 
 Branch `feat/villagers`, merged to fork master 2026-12-09 (see

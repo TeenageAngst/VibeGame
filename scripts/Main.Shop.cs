@@ -14,30 +14,49 @@ public partial class Main : Node2D
 			Name = "ShopPanel",
 			Visible = false
 		};
+		// Shifted down from centred: the four-row status bar ends
+		// at y≈170, and the old offsets put the panel top at
+		// y=160 (ui5 playtest: shop/craft cleared the old bar by
+		// luck, not by margin).
 		_shopPanel.SetAnchorsPreset(Control.LayoutPreset.Center);
-		_shopPanel.OffsetLeft = -330;
-		_shopPanel.OffsetTop = -200;
-		_shopPanel.OffsetRight = 330;
-		_shopPanel.OffsetBottom = 200;
+		_shopPanel.OffsetLeft = -360;
+		_shopPanel.OffsetTop = -170;
+		_shopPanel.OffsetRight = 360;
+		_shopPanel.OffsetBottom = 230;
 		_shopPanel.AddThemeStyleboxOverride("panel", PanelStyle());
 		var vbox = new VBoxContainer();
+		// fix/ui-pass: a real header (name + quote subtitle) and
+		// larger type, so the shop reads as its own panel instead
+		// of another wall of small text. Centred, clear of the
+		// top status bar — the old overlap with the HUD is gone.
 		_shopTitle = new Label { Name = "ShopTitle" };
-		_shopTitle.AddThemeFontSizeOverride("font_size", 20);
+		_shopTitle.AddThemeFontSizeOverride("font_size", 24);
 		_shopTitle.AddThemeColorOverride("font_color", new Color(1f, 0.9f, 0.55f));
+		_shopSubtitle = new Label { Name = "ShopSubtitle" };
+		_shopSubtitle.AddThemeFontSizeOverride("font_size", 18);
+		_shopSubtitle.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
 		_shopItems = new Label { Name = "ShopItems" };
-		_shopItems.AddThemeFontSizeOverride("font_size", 18);
+		_shopItems.AddThemeFontSizeOverride("font_size", 20);
 		_shopGold = new Label { Name = "ShopGold" };
-		_shopGold.AddThemeFontSizeOverride("font_size", 18);
+		_shopGold.AddThemeFontSizeOverride("font_size", 20);
+		// fix/ui-pass: the gold line is split in two — one long
+		// "Gold + bag + resources" line ran past the panel's
+		// right edge at 1280x720 (ui5 playtest).
+		_shopResources = new Label { Name = "ShopResources" };
+		_shopResources.AddThemeFontSizeOverride("font_size", 20);
 		_shopMessage = new Label { Name = "ShopMessage" };
-		_shopMessage.AddThemeFontSizeOverride("font_size", 18);
+		_shopMessage.AddThemeFontSizeOverride("font_size", 20);
 		_shopMessage.AddThemeColorOverride("font_color", new Color(0.75f, 0.95f, 0.75f));
 		vbox.AddChild(_shopTitle);
+		vbox.AddChild(_shopSubtitle);
 		vbox.AddChild(_shopItems);
 		vbox.AddChild(_shopGold);
+		vbox.AddChild(_shopResources);
 		vbox.AddChild(_shopMessage);
 		_shopPanel.AddChild(vbox);
 		GetNode<CanvasLayer>("UI").AddChild(_shopPanel);
-		_shopTitle.Text = "Bram's Shop — \"Coin for corn, seed for soil, and no questions asked about the strange stuff.\"";
+		_shopTitle.Text = "Bram's Shop";
+		_shopSubtitle.Text = "\"Coin for corn, seed for soil, and no questions asked about the strange stuff.\"";
 		_shopItems.Text = ShopItemsText();
 	}
 
@@ -142,6 +161,7 @@ public partial class Main : Node2D
 	private void UpdateShopUi()
 	{
 		_shopItems.Text = ShopItemsText();
-		_shopGold.Text = $"Gold: {_gold}g  |  Bag: {_corn} corn, {_exoticCorn} strange corn, {_seeds} seeds, {_strangeSeeds} strange seeds  |  Wood: {_wood} · Berries: {_berries} · Stone: {_stone} · Ore: {_ore}";
+		_shopGold.Text = $"Gold: {_gold}g  ·  Corn: {_corn}  ·  Strange corn: {_exoticCorn}  ·  Seeds: {_seeds}  ·  Strange seeds: {_strangeSeeds}";
+		_shopResources.Text = $"Wood: {_wood}  ·  Berries: {_berries}  ·  Stone: {_stone}  ·  Ore: {_ore}";
 	}
 }

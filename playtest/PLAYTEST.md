@@ -793,3 +793,81 @@ failures.
 3. **What Darnell's playtest should cover:** the three NOT VERIFIED
    items above, plus the standing real-machine checks (feel at real
    frame rates, window-close quit on Windows, Influence tiers 2–3).
+
+# fix/ui-pass — round-1 playtest (2026-12-09)
+
+First playtest of the UI pass on branch `fix/ui-pass`: HUD, help
+overlay, feed show/fade, shop buy, Mabel dialogue advance, craft
+panel, Esc quit. Screenshots `ui5-01`–`ui5-20` (plus a separate
+relaunch for the intro message, `ui5-20-intro.png`), log
+`playtest/ui5-godot.log` (37 lines), exit `playtest/ui5-exit.txt`.
+Build 0 warnings/errors; headless smoke exit 0 before the run.
+
+## Verdict: the consolidation works, but the bar and the shop/craft panels are wider than the 1280px viewport — right edges cut off. Fixed on the same branch before merge (see round-2 section below)
+
+## Pass / fail
+
+| Check | Result | Evidence |
+|---|---|---|
+| Spawn: one status bar, 3 rows, 20–22px, no hint line, "H — help" affordance | PARTIAL — bar overflows right edge | `ui5-01-spawn.png`: row C truncated ("Helper: none — feed a wild critter a strange corn" runs off; "(T) · Hoe: plain" invisible); Influence bar track cut off top-right |
+| H help overlay open / close | PASS (minor overlap note) | `ui5-02-help.png`, `ui5-03-help-closed.png`: opens/closes with H, controls legible; top edge covered the middle of bar row C |
+| Plant → harvest, feed shows in one spot and fades | PASS | `ui5-04-planted.png`, `ui5-05-harvested.png`, `ui5-06-feed-faded.png`: "Planted a corn seed." / "Harvested corn." top-right, right-aligned 18px with outline; gone 6s later. Intro message verified on relaunch (`ui5-20-intro.png`) |
+| Bram's shop: buy seed 5g, Esc close | PASS functionally; FAIL on panel width | `ui5-08-shop.png`, `ui5-09-shop-bought.png`: Gold 10g→5g, Seeds 0→1, green "Bought a corn seed for 5g."; bottom gold/bag line cut after "Ore:" — everything past it off-screen |
+| Mabel dialogue: bottom-centre, E advances, Esc closes | PASS | `ui5-16-mabel-dialogue.png`, `ui5-17-mabel-line2.png`: name + text + "E — next line · Esc — close" footer; E advanced to the quest line ("Bring me 3 corn… 30g") |
+| Crafting panel, Esc close | PASS functionally; FAIL on panel width | `ui5-18-craft.png`, `ui5-19-craft-closed.png`: bag line cut mid-line ("…Meals: 0 · Fertiliser: 0 · Preserves" — value missing) |
+| Esc quit | PASS — exit 0 | `ui5-exit.txt` contains `0`; no Godot process remains |
+| Log: no new error patterns | PASS | `ui5-godot.log`: 9 "error" matches, all known VM noise (6 ALSA, 3 Vulkan `VK_KHR_surface`); intro re-check log `ui5-intro-godot.log` also exit 0 |
+
+## Defect found (fixed on the same branch, re-verified in round 2)
+
+HBox rows do not wrap or shrink, and a panel sizes to its widest
+child — so one over-long line (row C, the shop/craft bag line) made
+the whole panel wider than the viewport. Fix: bar split into FOUR
+rows with a shorter helper line and no tier name at tier 0; shop
+gold line split in two, craft bag line in three; shop/craft/help
+panels shifted down to clear the taller bar.
+
+## Notes (not failures)
+
+1. NPC name tags ("Bram", "Pip") float well above their sprites and
+   can render on top of the status bar area — pre-existing cosmetic.
+2. The title repeated "Sunny Acres" twice in row A ("Sunny Acres" +
+   "Influence: 0 / 100 — Sunny Acres") — fixed by omitting the tier
+   name at tier 0.
+
+# fix/ui-pass — round-2 re-playtest (2026-12-09)
+
+Focused re-check of the layout fix on branch `fix/ui-pass`: status bar
+is now FOUR rows (A title/area/Influence+bar, B energy/bag/plots,
+C resources/consumables, D helper/hoe+swing) with a shorter helper
+line and no tier name at tier 0; shop gold line split in two, craft
+bag line in three; shop/craft/help panels shifted down to clear the
+taller bar. Screenshots `ui5b-01`–`ui5b-07`, log `playtest/ui5b-godot.log`,
+exit `playtest/ui5b-exit.txt`.
+
+## Verdict: the layout fix works — all four bar rows and both split bag lines fit inside the 1280px window; no panel overlaps the status bar
+
+## Pass / fail
+
+| Check | Result | Evidence |
+|---|---|---|
+| Spawn: all FOUR status-bar rows fully visible, nothing cut at the right edge | PASS | `ui5b-01-spawn.png`: row A (title + "Influence: 0 / 100" + bar), row B (Energy/Gold/Corn/Seeds/Plots), row C (Wood/Berries/Stone/Ore/Meals/Fertiliser/Preserves), row D ("Helper: none · Hoe: plain · Swing: READY") all inside the window |
+| Influence bar full track with right edge inside the window | PASS | `ui5b-01-spawn.png`, pixel scan: bar spans x≈1100–1262 at y=30, right edge 18px inside the 1280px window |
+| Help overlay top clear of the status bar (bar ends ~y=170) | PASS | `ui5b-02-help.png`: panel top edge at y≈192; H again closes it (`ui5b-03-help-closed.png`) |
+| Shop: BOTH bag lines fully visible, Ore value shown | PASS | `ui5b-06-shop.png`: "Gold: 10g · Corn: 0 · Strange corn: 0 · Seeds: 1 · Strange seeds: 0" and "Wood: 0 · Berries: 0 · Stone: 0 · Ore: 0" — Ore: 0 visible; panel top y≈192, clear of the bar |
+| Craft: all THREE bag lines fully visible | PASS | `ui5b-07-craft.png`: "Bag: 0 corn · 0 strange corn · Wood: 0 · Berries: 0" / "Stone: 0 · Ore: 0 · Meals: 0 · Fertiliser: 0 · Preserves: 0" / "Hoe: plain · Mill: none"; panel top y≈192, clear of the bar |
+| Esc quit | PASS | `ui5b-exit.txt` contains `0`; no Godot process remains |
+| Log: no new error patterns | PASS | `ui5b-godot.log` (30 lines): only the known Vulkan `VK_KHR_surface` / ALSA no-device / audio-driver noise, same class as round 1 (`ui5-godot.log`, 9 error lines) |
+
+## Notes (not failures)
+
+1. The intro feed message ("Forest lies west, mines north — and
+   something stirs to the south.") renders right-aligned below the
+   bar in the spawn shot and fades after ~5s; it is the feed, not
+   part of the status bar.
+2. NPC name tags ("Pip", "Bram") sit half-hidden behind the
+   translucent status-bar panel when the NPC walks near the top of
+   the screen — pre-existing cosmetic, not part of this fix.
+3. No "E talk to Bram" hint was visible in the approach shots, but E
+   opened the shop on the first press (log: `[shop] Bram's shop
+   opened.`); the player was standing behind Bram's tall sprite.

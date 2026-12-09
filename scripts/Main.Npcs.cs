@@ -94,15 +94,20 @@ public partial class Main : Node2D
 			Name = "DialoguePanel",
 			Visible = false
 		};
-		_dialoguePanel.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
-		_dialoguePanel.OffsetLeft = 16;
-		_dialoguePanel.OffsetTop = -150;
-		_dialoguePanel.OffsetRight = 720;
+		// fix/ui-pass: dialogue is a distinct bottom-centre panel
+		// now — same width and header style as shop / craft, but
+		// docked low so it reads as a conversation, not a third
+		// centred modal. Larger type, plus an in-panel key hint
+		// (the old hint line used to carry this).
+		_dialoguePanel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+		_dialoguePanel.OffsetLeft = -360;
+		_dialoguePanel.OffsetTop = -190;
+		_dialoguePanel.OffsetRight = 360;
 		_dialoguePanel.OffsetBottom = -16;
 		_dialoguePanel.AddThemeStyleboxOverride("panel", PanelStyle());
 		var vbox = new VBoxContainer();
 		_dialogueName = new Label { Name = "DialogueName" };
-		_dialogueName.AddThemeFontSizeOverride("font_size", 20);
+		_dialogueName.AddThemeFontSizeOverride("font_size", 22);
 		_dialogueName.AddThemeColorOverride("font_color", new Color(1f, 0.9f, 0.55f));
 		_dialogueText = new Label
 		{
@@ -110,9 +115,14 @@ public partial class Main : Node2D
 			AutowrapMode = TextServer.AutowrapMode.WordSmart,
 			CustomMinimumSize = new Vector2(660, 0)
 		};
-		_dialogueText.AddThemeFontSizeOverride("font_size", 18);
+		_dialogueText.AddThemeFontSizeOverride("font_size", 20);
+		_dialogueHint = new Label { Name = "DialogueHint" };
+		_dialogueHint.Text = "E — next line  ·  Esc — close";
+		_dialogueHint.AddThemeFontSizeOverride("font_size", 16);
+		_dialogueHint.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
 		vbox.AddChild(_dialogueName);
 		vbox.AddChild(_dialogueText);
+		vbox.AddChild(_dialogueHint);
 		_dialoguePanel.AddChild(vbox);
 		GetNode<CanvasLayer>("UI").AddChild(_dialoguePanel);
 	}

@@ -150,7 +150,26 @@ public partial class Main : Node2D
 	private ProgressBar _influenceBar = null!;
 	private Label _statusLabel = null!;
 	private Label _swingLabel = null!;
-	private Label _hintLabel = null!;
+	// fix/ui-pass: the fading message feed (one spot, top-right
+	// under the status bar), the help overlay (H), and the tiny
+	// affordance that is the only instructional text left on
+	// screen. The permanent hint line is gone.
+	private VBoxContainer _feedBox = null!;
+	private readonly List<FeedEntry> _feedEntries = new();
+	private PanelContainer _helpPanel = null!;
+	private bool _helpOpen;
+	private Label _helpAffordance = null!;
+	// Subtitle lines for the shop / craft panels and the footer
+	// hint for the dialogue panel (fix/ui-pass: distinct panels
+	// with clear headers). The bag lines are split across two
+	// (shop) / three (craft) short labels — one long line ran
+	// past the panel's right edge at 1280x720 (ui5 playtest).
+	private Label _shopSubtitle = null!;
+	private Label _shopResources = null!;
+	private Label _craftSubtitle = null!;
+	private Label _craftResources = null!;
+	private Label _craftTools = null!;
+	private Label _dialogueHint = null!;
 	private PanelContainer _dialoguePanel = null!;
 	private Label _dialogueName = null!;
 	private Label _dialogueText = null!;
@@ -166,7 +185,14 @@ public partial class Main : Node2D
 	private Label _craftItems = null!;
 	private Label _craftGold = null!;
 	private Label _craftMessage = null!;
-	private string _lastMessage = "";
+
+	// One entry in the fading message feed: its label plus the
+	// seconds left before it fades out (fix/ui-pass).
+	private class FeedEntry
+	{
+		public Label Label = null!;
+		public double Ttl;
+	}
 
 	private Sprite2D? _thicketTile;
 	private Polygon2D? _swingArc;
@@ -211,24 +237,47 @@ public partial class Main : Node2D
 		_player = GetNode<CharacterBody2D>("World/Player");
 		_ground = GetNode<Node2D>("World/Ground");
 		_homeSprite = GetNode<Sprite2D>("World/Ground/Home");
-		_titleLabel = GetNode<Label>("UI/HUD/Panel/VBox/Title");
-		_energyLabel = GetNode<Label>("UI/HUD/Panel/VBox/Energy");
-		_statusLabel = GetNode<Label>("UI/HUD/Panel/VBox/Status");
-		_hintLabel = GetNode<Label>("UI/HUD/Panel/VBox/Hint");
-		_hintLabel.Text = "Arrows/WASD move · E talk / plant / harvest / gather · Q sell · B buy seed (5g) · R eat · C craft · F eat · G fertilise · T tame · Space swing · Esc quit";
 
 		BuildDialoguePanel();
 		BuildShopPanel();
 		BuildCraftPanel();
+		BuildMessageFeed();
+		BuildHelpOverlay();
+		BuildHelpAffordance();
 
-		// Extra HUD rows, built in code so the scene file stays untouched:
-		// an area readout, an Influence label + bar, a resources line,
-		// and a swing-cooldown readout.
+		// fix/ui-pass: one consolidated status bar. The scene HUD
+		// (a MarginContainer with a VBox of Title / Energy /
+		// Status / Hint) is rebuilt in code so the scene file
+		// stays untouched — the old scene labels are dropped and
+		// the bar becomes one panel, four compact rows, larger
+		// type. Row A: title, area, Influence (label + bar).
+		// Row B: energy, bag, plots. Row C: resources and
+		// consumables. Row D: helper / hoe, swing. Four rows,
+		// not three: the ui5 playtest showed row C running past
+		// the 1280px right edge and dragging the whole panel
+		// (and the Influence bar) off-screen with it — HBox rows
+		// do not wrap or shrink, so every row must fit in
+		// 1248px on its own. The permanent hint line is gone;
+		// controls live behind H (see BuildHelpOverlay).
+		var hud = GetNode<MarginContainer>("UI/HUD");
+		hud.SetAnchorsPreset(Control.LayoutPreset.TopWide);
+		hud.OffsetLeft = 16;
+		hud.OffsetTop = 16;
+		hud.OffsetRight = -16;
+		hud.OffsetBottom = 170;
 		var vbox = GetNode<VBoxContainer>("UI/HUD/Panel/VBox");
-		_areaLabel = new Label { Name = "Area" };
-		_resourcesLabel = new Label { Name = "Resources" };
-		_helperLabel = new Label { Name = "Helper" };
-		_influenceLabel = new Label { Name = "Influence" };
+		foreach (var child in vbox.GetChildren())
+		{
+			vbox.RemoveChild(child);
+			child.QueueFree();
+		}
+
+		var rowA = new HBoxContainer();
+		rowA.AddThemeConstantOverride("separation", 16);
+		_titleLabel = MakeHudLabel("Sunny Acres", 22, new Color(1f, 0.9f, 0.55f));
+		_areaLabel = MakeHudLabel("", 20);
+		var spacer = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		_influenceLabel = MakeHudLabel("", 20);
 		_influenceBar = new ProgressBar
 		{
 			Name = "InfluenceBar",
@@ -236,15 +285,37 @@ public partial class Main : Node2D
 			MaxValue = Influence.Max,
 			Value = 0,
 			ShowPercentage = false,
-			CustomMinimumSize = new Vector2(420, 14)
+			CustomMinimumSize = new Vector2(180, 18)
 		};
-		_swingLabel = new Label { Name = "Swing" };
-		vbox.AddChild(_areaLabel);
-		vbox.AddChild(_resourcesLabel);
-		vbox.AddChild(_helperLabel);
-		vbox.AddChild(_influenceLabel);
-		vbox.AddChild(_influenceBar);
-		vbox.AddChild(_swingLabel);
+		rowA.AddChild(_titleLabel);
+		rowA.AddChild(_areaLabel);
+		rowA.AddChild(spacer);
+		rowA.AddChild(_influenceLabel);
+		rowA.AddChild(_influenceBar);
+		vbox.AddChild(rowA);
+
+		var rowB = new HBoxContainer();
+		rowB.AddThemeConstantOverride("separation", 28);
+		_energyLabel = MakeHudLabel("", 20);
+		_statusLabel = MakeHudLabel("", 20);
+		rowB.AddChild(_energyLabel);
+		rowB.AddChild(_statusLabel);
+		vbox.AddChild(rowB);
+
+		var rowC = new HBoxContainer();
+		rowC.AddThemeConstantOverride("separation", 28);
+		_resourcesLabel = MakeHudLabel("", 20);
+		rowC.AddChild(_resourcesLabel);
+		vbox.AddChild(rowC);
+
+		var rowD = new HBoxContainer();
+		rowD.AddThemeConstantOverride("separation", 28);
+		_helperLabel = MakeHudLabel("", 20);
+		_swingLabel = MakeHudLabel("", 20);
+		rowD.AddChild(_helperLabel);
+		rowD.AddChild(_swingLabel);
+		vbox.AddChild(rowD);
+
 		// Style the bar so the track reads on the dark panel and the
 		// fill reads as Influence (violet, matching the exotic tint).
 		var barBg = new StyleBoxFlat
@@ -259,14 +330,6 @@ public partial class Main : Node2D
 		barFill.SetCornerRadiusAll(3);
 		_influenceBar.AddThemeStyleboxOverride("background", barBg);
 		_influenceBar.AddThemeStyleboxOverride("fill", barFill);
-		// Order: Title, Energy, Area, Influence, InfluenceBar,
-		// Resources, Helper, Status, Swing, Hint.
-		vbox.MoveChild(_areaLabel, 2);
-		vbox.MoveChild(_influenceLabel, 3);
-		vbox.MoveChild(_influenceBar, 4);
-		vbox.MoveChild(_resourcesLabel, 5);
-		vbox.MoveChild(_helperLabel, 6);
-		vbox.MoveChild(_swingLabel, 8);
 
 		// Off-farm background reads as dark grass, never grey void.
 		RenderingServer.SetDefaultClearColor(new Color(0.10f, 0.17f, 0.10f));
@@ -311,7 +374,7 @@ public partial class Main : Node2D
 		BuildDecor();
 		BuildSwingArc();
 		SyncAllPlots();
-		_lastMessage = "Forest lies west, mines north — and something stirs to the south.";
+		Flash("Forest lies west, mines north — and something stirs to the south.");
 		ApplyInfluenceVisuals();
 		UpdateUi();
 	}
@@ -325,6 +388,7 @@ public partial class Main : Node2D
 		HandleGatherRespawn(delta);
 		if (_swingCooldown > 0) _swingCooldown -= delta;
 		if (_gateFlashTimer > 0) _gateFlashTimer -= delta;
+		UpdateMessageFeed(delta);
 		if (_swingArcTimer > 0)
 		{
 			_swingArcTimer -= delta;
@@ -338,14 +402,25 @@ public partial class Main : Node2D
 	{
 		if (@event is not InputEventKey key || !key.Pressed || key.Echo) return;
 
-		// Modal order: shop first, then crafting, then dialogue, then
-		// the farm. Esc closes the open panel instead of quitting.
+		// Modal order: shop first, then crafting, then dialogue,
+		// then help, then the farm. Esc closes the open panel
+		// instead of quitting.
 		if (key.Keycode == Key.Escape)
 		{
 			if (_shopOpen) { CloseShop(); return; }
 			if (_craftOpen) { CloseCraft(); return; }
 			if (_talkingNpc != null) { CloseDialogue(); return; }
+			if (_helpOpen) { CloseHelp(); return; }
 			GetTree().Quit();
+			return;
+		}
+
+		// fix/ui-pass: the help overlay is modal like the shop —
+		// while it is open it owns every key (H / Esc close it)
+		// and movement waits (see HandleMove).
+		if (_helpOpen)
+		{
+			if (key.Keycode == Key.H) CloseHelp();
 			return;
 		}
 
@@ -383,6 +458,10 @@ public partial class Main : Node2D
 			return;
 		}
 
+		// fix/ui-pass: H opens the help overlay from the farm
+		// (never from inside another modal — those own their keys).
+		if (key.Keycode == Key.H) { OpenHelp(); return; }
+
 		// E priority: nearest NPC in talk range first, then the
 		// nearest plot, then the nearest gather node. Talk range
 		// (150px) is narrower than the touch radius (165px), but
@@ -408,9 +487,9 @@ public partial class Main : Node2D
 
 	private void HandleMove()
 	{
-		// The shop and the crafting panel are modal: no movement
-		// while either is open.
-		if (_shopOpen || _craftOpen)
+		// The shop, the crafting panel and the help overlay are
+		// modal: no movement while any of them is open.
+		if (_shopOpen || _craftOpen || _helpOpen)
 		{
 			_player.Velocity = Vector2.Zero;
 			return;
@@ -544,7 +623,5 @@ public partial class Main : Node2D
 		_energy -= amount;
 		return true;
 	}
-
-	private void Flash(string message) => _lastMessage = message;
 
 }

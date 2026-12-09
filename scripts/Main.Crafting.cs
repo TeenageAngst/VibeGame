@@ -18,30 +18,49 @@ public partial class Main : Node2D
 			Name = "CraftPanel",
 			Visible = false
 		};
+		// Shifted down from centred, same as the shop: the
+		// four-row status bar ends at y≈170.
 		_craftPanel.SetAnchorsPreset(Control.LayoutPreset.Center);
-		_craftPanel.OffsetLeft = -330;
-		_craftPanel.OffsetTop = -200;
-		_craftPanel.OffsetRight = 330;
-		_craftPanel.OffsetBottom = 200;
+		_craftPanel.OffsetLeft = -360;
+		_craftPanel.OffsetTop = -170;
+		_craftPanel.OffsetRight = 360;
+		_craftPanel.OffsetBottom = 230;
 		_craftPanel.AddThemeStyleboxOverride("panel", PanelStyle());
 		var vbox = new VBoxContainer();
+		// fix/ui-pass: a real header (name + quote subtitle) and
+		// larger type, matching the shop — the two panels are
+		// distinct now, not twins of small text.
 		_craftTitle = new Label { Name = "CraftTitle" };
-		_craftTitle.AddThemeFontSizeOverride("font_size", 20);
+		_craftTitle.AddThemeFontSizeOverride("font_size", 24);
 		_craftTitle.AddThemeColorOverride("font_color", new Color(1f, 0.9f, 0.55f));
+		_craftSubtitle = new Label { Name = "CraftSubtitle" };
+		_craftSubtitle.AddThemeFontSizeOverride("font_size", 18);
+		_craftSubtitle.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
 		_craftItems = new Label { Name = "CraftItems" };
-		_craftItems.AddThemeFontSizeOverride("font_size", 18);
+		_craftItems.AddThemeFontSizeOverride("font_size", 20);
 		_craftGold = new Label { Name = "CraftGold" };
-		_craftGold.AddThemeFontSizeOverride("font_size", 18);
+		_craftGold.AddThemeFontSizeOverride("font_size", 20);
+		// fix/ui-pass: the bag line is split in three — one long
+		// line ran past the panel's right edge at 1280x720, same
+		// as the shop's (ui5 playtest).
+		_craftResources = new Label { Name = "CraftResources" };
+		_craftResources.AddThemeFontSizeOverride("font_size", 20);
+		_craftTools = new Label { Name = "CraftTools" };
+		_craftTools.AddThemeFontSizeOverride("font_size", 20);
 		_craftMessage = new Label { Name = "CraftMessage" };
-		_craftMessage.AddThemeFontSizeOverride("font_size", 18);
+		_craftMessage.AddThemeFontSizeOverride("font_size", 20);
 		_craftMessage.AddThemeColorOverride("font_color", new Color(0.75f, 0.95f, 0.75f));
 		vbox.AddChild(_craftTitle);
+		vbox.AddChild(_craftSubtitle);
 		vbox.AddChild(_craftItems);
 		vbox.AddChild(_craftGold);
+		vbox.AddChild(_craftResources);
+		vbox.AddChild(_craftTools);
 		vbox.AddChild(_craftMessage);
 		_craftPanel.AddChild(vbox);
 		GetNode<CanvasLayer>("UI").AddChild(_craftPanel);
-		_craftTitle.Text = "Crafting — \"The farm provides, if you know how to ask.\"";
+		_craftTitle.Text = "Crafting — Workbench";
+		_craftSubtitle.Text = "\"The farm provides, if you know how to ask.\"";
 		_craftItems.Text = CraftItemsText();
 	}
 
@@ -185,7 +204,9 @@ public partial class Main : Node2D
 	private void UpdateCraftUi()
 	{
 		_craftItems.Text = CraftItemsText();
-		_craftGold.Text = $"Bag: {_corn} corn, {_exoticCorn} strange corn  |  Wood: {_wood} · Berries: {_berries} · Stone: {_stone} · Ore: {_ore}  |  Meals: {_meals} · Fertiliser: {_fertiliser} · Preserves: {_preserves} · Hoe: {(_hasSturdyHoe ? "sturdy (+1)" : "plain")} · Mill: {(_hasStoneMill ? "stone (+2g corn)" : "none")}";
+		_craftGold.Text = $"Bag: {_corn} corn  ·  {_exoticCorn} strange corn  ·  Wood: {_wood}  ·  Berries: {_berries}";
+		_craftResources.Text = $"Stone: {_stone}  ·  Ore: {_ore}  ·  Meals: {_meals}  ·  Fertiliser: {_fertiliser}  ·  Preserves: {_preserves}";
+		_craftTools.Text = $"Hoe: {(_hasSturdyHoe ? "sturdy (+1)" : "plain")}  ·  Mill: {(_hasStoneMill ? "stone (+2g corn)" : "none")}";
 	}
 
 	// F eats: starlight preserves first (full restore — the tier-2
