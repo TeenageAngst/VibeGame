@@ -194,7 +194,6 @@ public partial class Main : Node2D
 		public double Ttl;
 	}
 
-	private Sprite2D? _thicketTile;
 	private Polygon2D? _swingArc;
 	private double _swingArcTimer;
 
@@ -538,32 +537,63 @@ public partial class Main : Node2D
 	// the Q sell and the shop's S sell so both paths pay the same.
 	private int CornSellPrice() => SellCornGold + (_hasStoneMill ? 2 : 0);
 
-	private void TrySell()
+	// Shared "sell one best item" rule for the Q key and the shop's S
+	// sell. Priority is normal corn, then strange corn, then — only
+	// when includeGathered is set (the shop) — wood, berries, stone,
+	// ore. Decrements the item, pays the player, and reports what sold
+	// so each caller can keep its own wording.
+	private bool TrySellOne(bool includeGathered, out string what, out int price, out bool bramBonus)
 	{
-		// Normal corn sells first; exotic corn only sells once the
-		// ordinary stock is gone, so you don't sell it by accident.
+		what = "";
+		price = 0;
+		bramBonus = false;
+
 		if (_corn > 0)
 		{
 			_corn--;
-			var price = CornSellPrice();
-			_gold += price;
-			Flash($"Sold corn for {price}g.");
+			what = "corn";
+			price = CornSellPrice();
 		}
 		else if (_exoticCorn > 0)
 		{
 			_exoticCorn--;
 			// feat/villagers: Bram's quest pays +10g on the first
 			// strange-corn sale after he asks for one.
-			var bonus = BramStrangeCornBonus();
-			_gold += SellExoticGold + bonus;
-			Flash(bonus > 0
-				? $"Sold strange corn for {SellExoticGold + bonus}g — Bram's bonus for the first of the season."
-				: $"Sold strange corn for {SellExoticGold}g. The buyer does not ask questions.");
+			var bonus = ClaimBramStrangeCornBonus();
+			what = "strange corn";
+			price = SellExoticGold + bonus;
+			bramBonus = bonus > 0;
 		}
+		else if (includeGathered && _wood > 0) { _wood--; what = "wood"; price = ShopSellWoodGold; }
+		else if (includeGathered && _berries > 0) { _berries--; what = "berries"; price = ShopSellBerriesGold; }
+		else if (includeGathered && _stone > 0) { _stone--; what = "stone"; price = ShopSellStoneGold; }
+		else if (includeGathered && _ore > 0) { _ore--; what = "ore"; price = ShopSellOreGold; }
 		else
 		{
-			Flash("Nothing to sell.");
+			return false;
 		}
+
+		_gold += price;
+		return true;
+	}
+
+	private void TrySell()
+	{
+		// Normal corn sells first; exotic corn only sells once the
+		// ordinary stock is gone, so you don't sell it by accident.
+		// Gatherables are shop-only, so the Q key never sells them.
+		if (!TrySellOne(includeGathered: false, out var what, out var price, out var bramBonus))
+		{
+			Flash("Nothing to sell.");
+			return;
+		}
+
+		if (what == "corn")
+			Flash($"Sold corn for {price}g.");
+		else
+			Flash(bramBonus
+				? $"Sold strange corn for {price}g — Bram's bonus for the first of the season."
+				: $"Sold strange corn for {SellExoticGold}g. The buyer does not ask questions.");
 	}
 
 	private void TryBuySeed()
@@ -580,10 +610,12 @@ public partial class Main : Node2D
 
 	// feat/villagers: Bram's quest — sell him the first strange corn
 	// after he asks for one, and he pays +10g over the going rate.
-	// Called from both sale paths (Q and the shop's S) so either one
-	// completes it; flipping the quest to done here is also how Bram
-	// "remembers" the sale afterwards (see ShopItemsText).
-	private int BramStrangeCornBonus()
+	// This *claims* the bonus: it flips the quest to done and prints,
+	// so any positive return means this sale fired it. Both sale paths
+	// (Q and the shop's S) call it via TrySellOne, so either one
+	// completes it; flipping the quest is also how Bram "remembers"
+	// the sale afterwards (see ShopItemsText).
+	private int ClaimBramStrangeCornBonus()
 	{
 		if (_bramQuest != 1) return 0;
 		_bramQuest = 2;

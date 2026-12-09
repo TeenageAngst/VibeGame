@@ -96,8 +96,6 @@ public partial class Main : Node2D
 			// The north-east corner is the dark thicket edge; its
 			// dark tint is applied in ApplyInfluenceVisuals().
 			var isThicket = cell.X == 3 && cell.Y == 0;
-			if (isThicket)
-				_thicketTile = tile;
 			// Boundary tiles (any 4-neighbour off the ground) read as
 			// a darker border, not bare dirt.
 			var isEdge = !_groundCells.Contains(cell + Vector2I.Up)

@@ -213,7 +213,7 @@ public partial class Main : Node2D
 	// The reward always beats selling (corn 8g, berries 2g), so a
 	// delivery is never a loss — the quest is a reason to talk, not
 	// a tax. Bram's quest is a sale, not a handover (see
-	// BramStrangeCornBonus, Main.cs).
+	// ClaimBramStrangeCornBonus, Main.cs).
 	private void CompleteQuestIfReady(Npc npc)
 	{
 		if (npc.Name == "Mabel" && _mabelQuest == 1 && _corn >= 3)

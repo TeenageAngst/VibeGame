@@ -134,24 +134,13 @@ public partial class Main : Node2D
 	// gives the gathered resources a gold value at all.
 	private void ShopSell()
 	{
-		string what;
-		int price;
-		if (_corn > 0) { _corn--; what = "corn"; price = CornSellPrice(); }
-		// feat/villagers: selling the first strange corn completes
-		// Bram's quest (+10g bonus, quest flips to done).
-		else if (_exoticCorn > 0) { _exoticCorn--; what = "strange corn"; price = SellExoticGold + BramStrangeCornBonus(); }
-		else if (_wood > 0) { _wood--; what = "wood"; price = ShopSellWoodGold; }
-		else if (_berries > 0) { _berries--; what = "berries"; price = ShopSellBerriesGold; }
-		else if (_stone > 0) { _stone--; what = "stone"; price = ShopSellStoneGold; }
-		else if (_ore > 0) { _ore--; what = "ore"; price = ShopSellOreGold; }
-		else
+		if (!TrySellOne(includeGathered: true, out var what, out var price, out var bramBonus))
 		{
 			_shopMessage.Text = "Nothing to sell.";
 			GD.Print("[shop] Sell failed: nothing to sell.");
 			return;
 		}
-		_gold += price;
-		_shopMessage.Text = what == "strange corn" && price > SellExoticGold
+		_shopMessage.Text = what == "strange corn" && bramBonus
 			? $"Sold strange corn for {price}g — Bram's bonus for the first of the season."
 			: $"Sold {what} for {price}g.";
 		GD.Print($"[shop] Sold {what} for {price}g. Gold now {_gold}g.");

@@ -176,8 +176,10 @@ public partial class Main : Node2D
 		if (plot.Kind == CropKind.Exotic)
 		{
 			_exoticCorn += yield;
-			// Flash first: AddInfluence flashes the tier-up message,
-			// and the last Flash wins.
+			// AddInfluence may add its own tier-up line. The feed holds
+			// three entries — oldest dropped, newest shown — so the
+			// harvest line and a tier-up can coexist instead of one
+			// overwriting the other.
 			Flash($"{who} strange corn{(yield > 1 ? $" x{yield}" : "")}. The farm feels a little stranger.");
 			AddInfluence(Influence.PerExoticHarvest);
 		}
