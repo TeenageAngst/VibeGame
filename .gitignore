@@ -1,0 +1,26 @@
+﻿# Godot 4 / C#
+.godot/
+.mono/
+.import/
+Exported/
+*.import
+*.translation
+
+# Build
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.DotSettings.user
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Brainstorming tool artifacts
+.superpowers/

@@ -1,0 +1,56 @@
+﻿[gd_scene load_steps=2 format=3 uid="uid://main0001"]
+
+[ext_resource type="Script" path="res://scripts/Main.cs" id="1_main"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="Farm" type="Node2D" parent="."]
+
+[node name="Ground" type="ColorRect" parent="Farm"]
+offset_left = 64.0
+offset_top = 64.0
+offset_right = 1216.0
+offset_bottom = 656.0
+color = Color(0.42, 0.56, 0.31, 1)
+
+[node name="Plot" type="ColorRect" parent="Farm"]
+offset_left = 320.0
+offset_top = 260.0
+offset_right = 480.0
+offset_bottom = 420.0
+color = Color(0.45, 0.30, 0.18, 1)
+
+[node name="Player" type="ColorRect" parent="."]
+offset_left = 600.0
+offset_top = 320.0
+offset_right = 632.0
+offset_bottom = 352.0
+color = Color(0.9, 0.8, 0.2, 1)
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="HUD" type="MarginContainer" parent="UI"]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 420.0
+offset_bottom = 140.0
+
+[node name="VBox" type="VBoxContainer" parent="UI/HUD"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="UI/HUD/VBox"]
+layout_mode = 2
+text = "VibeGame - Farm (skeleton)"
+
+[node name="Energy" type="Label" parent="UI/HUD/VBox"]
+layout_mode = 2
+text = "Energy: 100 / 100"
+
+[node name="Status" type="Label" parent="UI/HUD/VBox"]
+layout_mode = 2
+text = "Plot: empty | Bag: 0 pumpkins, 1 seed"
+
+[node name="Hint" type="Label" parent="UI/HUD/VBox"]
+layout_mode = 2
+text = "Arrows/WASD move. E: plant/harvest. R: eat (restores energy, gives seed)."

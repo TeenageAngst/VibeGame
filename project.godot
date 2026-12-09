@@ -1,0 +1,16 @@
+﻿[application]
+
+config/name="VibeGame"
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.2", "C#", "Forward Plus")
+config/icon="res://icon.svg"
+
+[dotnet]
+
+project/assembly_name="VibeGame"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
