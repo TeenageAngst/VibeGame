@@ -1,4 +1,4 @@
-﻿[gd_scene load_steps=10 format=3 uid="uid://main0001"]
+[gd_scene load_steps=10 format=3 uid="uid://main0001"]
 
 [ext_resource type="Script" path="res://scripts/Main.cs" id="1_main"]
 [ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/dirt_E.png" id="2_dirt"]
@@ -87,7 +87,7 @@ layout_mode = 2
 
 [node name="Title" type="Label" parent="UI/HUD/Panel/VBox"]
 layout_mode = 2
-text = "VibeGame - Isometric farm (skeleton)"
+text = "VibeGame - Sunny Acres"
 
 [node name="Energy" type="Label" parent="UI/HUD/Panel/VBox"]
 layout_mode = 2
@@ -95,8 +95,8 @@ text = "Energy: 100 / 100"
 
 [node name="Status" type="Label" parent="UI/HUD/Panel/VBox"]
 layout_mode = 2
-text = "Plot: empty | Bag: 0 corn, 1 seed"
+text = "Plots: 0 ready, 0 growing | Bag: 0 corn, 0 strange corn, 1 seed, 0 strange seeds | Critter: 3 HP"
 
 [node name="Hint" type="Label" parent="UI/HUD/Panel/VBox"]
 layout_mode = 2
-text = "Arrows/WASD move. E: plant/harvest (near plot). R: eat (+energy, +1 seed)."
+text = "Arrows/WASD move. E: plant/harvest nearest plot. Q: sell corn. B: buy seed (5g). R: eat (+energy, +1 seed). Space: swing tool (near the thicket critter)."

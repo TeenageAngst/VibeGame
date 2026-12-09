@@ -1,0 +1,63 @@
+using Godot;
+
+namespace VibeGame;
+
+/// <summary>
+/// Pure isometric-grid math and the rect clamp helpers. No game state
+/// lives here: every method is a pure function of its arguments, so the
+/// map/areas system (Main.World.cs), the NPC clamp and the player clamp
+/// can share it without touching Main's fields. Moved verbatim from
+/// Main.cs in refactor/split-main; only the qualification changed.
+/// </summary>
+public static class IsoGrid
+{
+	// Isometric grid sizing for Kenney 256x512 tiles (diamond is 256x128).
+	public const int TileW = 256;
+	public const int TileH = 128;
+
+	public static Vector2 GridToWorld(int gx, int gy)
+	{
+		// Standard 2:1 isometric projection.
+		var x = (gx - gy) * (TileW / 2);
+		var y = (gx + gy) * (TileH / 2);
+		return new Vector2(x, y);
+	}
+
+	public static Vector2 GridToWorld(float gx, float gy)
+	{
+		var x = (gx - gy) * (TileW / 2f);
+		var y = (gx + gy) * (TileH / 2f);
+		return new Vector2(x, y);
+	}
+
+	// Inverse of GridToWorld: world position -> fractional grid coords.
+	public static Vector2 WorldToGrid(Vector2 world)
+	{
+		var a = world.X / (TileW / 2f);
+		var b = world.Y / (TileH / 2f);
+		return new Vector2((a + b) / 2f, (b - a) / 2f);
+	}
+
+	// Offset places the tile's ground-diamond center at the node position.
+	// For a 256x512 Kenney tile, the diamond center sits around y=384 from image top.
+	public static Vector2 TileOffset() => new(-128, -384);
+
+	// Clamp a fractional grid position into one rect: the rect's cells
+	// span [min - 0.5, max + 0.5] in continuous grid space, so adjacent
+	// rects (farm edge / corridor edge) meet exactly and the player can
+	// walk through a corridor mouth without snapping.
+	public static Vector2 ClampToRect(Vector2 grid, Rect2I rect)
+	{
+		var x = Mathf.Clamp(grid.X, rect.Position.X - 0.5f, rect.End.X - 0.5f);
+		var y = Mathf.Clamp(grid.Y, rect.Position.Y - 0.5f, rect.End.Y - 0.5f);
+		return new Vector2(x, y);
+	}
+
+	// A rect covering cells [min, max] spans [min - 0.5, max + 0.5]
+	// in continuous grid space (same bounds as ClampToRect).
+	public static bool ContainsGridPoint(Rect2I rect, Vector2 grid)
+	{
+		return grid.X >= rect.Position.X - 0.5f && grid.X <= rect.End.X - 0.5f
+			&& grid.Y >= rect.Position.Y - 0.5f && grid.Y <= rect.End.Y - 0.5f;
+	}
+}
