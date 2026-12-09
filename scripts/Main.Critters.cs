@@ -159,6 +159,11 @@ public partial class Main : Node2D
 					critter.Hp = critter.MaxHp;
 					critter.Node.Position = critter.Home;
 					critter.Node.Visible = true;
+					critter.Tamed = false;
+					critter.TargetPlot = null;
+					critter.HarvestCooldown = 0;
+					critter.Target = critter.Home;
+					if (critter.Visual is CanvasItem visual) visual.Modulate = Colors.White;
 					Flash($"Something stirs in the {critter.Name}'s haunt again...");
 				}
 				continue;
