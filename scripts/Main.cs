@@ -103,7 +103,6 @@ public partial class Main : Node2D
 
 	private Npc? _talkingNpc;
 	private bool _shopOpen;
-	private bool _craftOpen;
 
 	private int _energy = MaxEnergy;
 	private int _corn;
@@ -144,31 +143,20 @@ public partial class Main : Node2D
 	private Label _titleLabel = null!;
 	private Label _energyLabel = null!;
 	private Label _areaLabel = null!;
-	private Label _resourcesLabel = null!;
-	private Label _helperLabel = null!;
 	private Label _influenceLabel = null!;
 	private ProgressBar _influenceBar = null!;
 	private Label _statusLabel = null!;
 	private Label _swingLabel = null!;
-	// fix/ui-pass: the fading message feed (one spot, top-right
-	// under the status bar), the help overlay (H), and the tiny
-	// affordance that is the only instructional text left on
-	// screen. The permanent hint line is gone.
+	// The fading message feed (one spot, top-right under the status
+	// bar) and the tiny bottom-right menu affordance — the only
+	// permanent instructional text on screen.
 	private VBoxContainer _feedBox = null!;
 	private readonly List<FeedEntry> _feedEntries = new();
-	private PanelContainer _helpPanel = null!;
-	private bool _helpOpen;
 	private Label _helpAffordance = null!;
-	// Subtitle lines for the shop / craft panels and the footer
-	// hint for the dialogue panel (fix/ui-pass: distinct panels
-	// with clear headers). The bag lines are split across two
-	// (shop) / three (craft) short labels — one long line ran
-	// past the panel's right edge at 1280x720 (ui5 playtest).
+	// Subtitle line and bag lines for the shop panel. The crafting
+	// and help panels are gone: their content is a tab in the menu.
 	private Label _shopSubtitle = null!;
 	private Label _shopResources = null!;
-	private Label _craftSubtitle = null!;
-	private Label _craftResources = null!;
-	private Label _craftTools = null!;
 	private Label _dialogueHint = null!;
 	private PanelContainer _dialoguePanel = null!;
 	private Label _dialogueName = null!;
@@ -178,13 +166,6 @@ public partial class Main : Node2D
 	private Label _shopItems = null!;
 	private Label _shopGold = null!;
 	private Label _shopMessage = null!;
-	// Crafting panel (feat/loop): same modal shape as the shop —
-	// labels only, no buttons, so nothing takes input focus.
-	private PanelContainer _craftPanel = null!;
-	private Label _craftTitle = null!;
-	private Label _craftItems = null!;
-	private Label _craftGold = null!;
-	private Label _craftMessage = null!;
 
 	// One entry in the fading message feed: its label plus the
 	// seconds left before it fades out (fix/ui-pass).
@@ -239,31 +220,24 @@ public partial class Main : Node2D
 
 		BuildDialoguePanel();
 		BuildShopPanel();
-		BuildCraftPanel();
 		BuildMessageFeed();
-		BuildHelpOverlay();
 		BuildHelpAffordance();
+		BuildMenuUi();
 
 		// fix/ui-pass: one consolidated status bar. The scene HUD
 		// (a MarginContainer with a VBox of Title / Energy /
 		// Status / Hint) is rebuilt in code so the scene file
-		// stays untouched — the old scene labels are dropped and
-		// the bar becomes one panel, four compact rows, larger
-		// type. Row A: title, area, Influence (label + bar).
-		// Row B: energy, bag, plots. Row C: resources and
-		// consumables. Row D: helper / hoe, swing. Four rows,
-		// not three: the ui5 playtest showed row C running past
-		// the 1280px right edge and dragging the whole panel
-		// (and the Influence bar) off-screen with it — HBox rows
-		// do not wrap or shrink, so every row must fit in
-		// 1248px on its own. The permanent hint line is gone;
-		// controls live behind H (see BuildHelpOverlay).
+		// stays untouched. Two rows now: Row A = title, area,
+		// Influence (label + bar); Row B = energy, gold + plot
+		// counts, swing. Resources / consumables / helper moved
+		// into the menu's Bag tab, so the bar stays short and the
+		// permanent hint line is just the bottom-right affordance.
 		var hud = GetNode<MarginContainer>("UI/HUD");
 		hud.SetAnchorsPreset(Control.LayoutPreset.TopWide);
 		hud.OffsetLeft = 16;
 		hud.OffsetTop = 16;
 		hud.OffsetRight = -16;
-		hud.OffsetBottom = 170;
+		hud.OffsetBottom = 118;
 		var vbox = GetNode<VBoxContainer>("UI/HUD/Panel/VBox");
 		foreach (var child in vbox.GetChildren())
 		{
@@ -297,23 +271,13 @@ public partial class Main : Node2D
 		rowB.AddThemeConstantOverride("separation", 28);
 		_energyLabel = MakeHudLabel("", 20);
 		_statusLabel = MakeHudLabel("", 20);
+		var swingSpacer = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		_swingLabel = MakeHudLabel("", 20);
 		rowB.AddChild(_energyLabel);
 		rowB.AddChild(_statusLabel);
+		rowB.AddChild(swingSpacer);
+		rowB.AddChild(_swingLabel);
 		vbox.AddChild(rowB);
-
-		var rowC = new HBoxContainer();
-		rowC.AddThemeConstantOverride("separation", 28);
-		_resourcesLabel = MakeHudLabel("", 20);
-		rowC.AddChild(_resourcesLabel);
-		vbox.AddChild(rowC);
-
-		var rowD = new HBoxContainer();
-		rowD.AddThemeConstantOverride("separation", 28);
-		_helperLabel = MakeHudLabel("", 20);
-		_swingLabel = MakeHudLabel("", 20);
-		rowD.AddChild(_helperLabel);
-		rowD.AddChild(_swingLabel);
-		vbox.AddChild(rowD);
 
 		// Style the bar so the track reads on the dark panel and the
 		// fill reads as Influence (violet, matching the exotic tint).
@@ -376,10 +340,21 @@ public partial class Main : Node2D
 		Flash("Forest lies west, mines north — and something stirs to the south.");
 		ApplyInfluenceVisuals();
 		UpdateUi();
+		ApplyBootState();
 	}
 
 	public override void _PhysicsProcess(double delta)
 	{
+		// Full-screen menu modes freeze the world explicitly — no
+		// GetTree().Paused. Only the feed keeps fading so it is
+		// current when the menu closes; swing cooldown and swing arc
+		// stay frozen together, so resuming cannot leave one behind.
+		if (WorldFrozen)
+		{
+			UpdateMessageFeed(delta);
+			return;
+		}
+
 		HandleMove();
 		HandleGrowth(delta);
 		HandleCritters(delta);
@@ -400,26 +375,24 @@ public partial class Main : Node2D
 	public override void _UnhandledInput(InputEvent @event)
 	{
 		if (@event is not InputEventKey key || !key.Pressed || key.Echo) return;
+		var code = key.Keycode;
 
-		// Modal order: shop first, then crafting, then dialogue,
-		// then help, then the farm. Esc closes the open panel
-		// instead of quitting.
-		if (key.Keycode == Key.Escape)
+		// Menu modes own every key first (start / pause / tabs /
+		// slot picker / confirm). They never fall through to the
+		// farm while open.
+		if (_uiMode != UiMode.Playing)
 		{
-			if (_shopOpen) { CloseShop(); return; }
-			if (_craftOpen) { CloseCraft(); return; }
-			if (_talkingNpc != null) { CloseDialogue(); return; }
-			if (_helpOpen) { CloseHelp(); return; }
-			GetTree().Quit();
+			HandleMenuKey(code);
 			return;
 		}
 
-		// fix/ui-pass: the help overlay is modal like the shop —
-		// while it is open it owns every key (H / Esc close it)
-		// and movement waits (see HandleMove).
-		if (_helpOpen)
+		// Then the in-world panels: shop and dialogue. These do not
+		// freeze the world; Esc closes them instead of quitting.
+		if (code == Key.Escape)
 		{
-			if (key.Keycode == Key.H) CloseHelp();
+			if (_shopOpen) { CloseShop(); return; }
+			if (_talkingNpc != null) { CloseDialogue(); return; }
+			GetTree().Quit();
 			return;
 		}
 
@@ -429,37 +402,27 @@ public partial class Main : Node2D
 		// in HandleMove for the same reason).
 		if (_shopOpen)
 		{
-			if (key.Keycode == Key.Key1) ShopBuy(1);
-			else if (key.Keycode == Key.Key2) ShopBuy(2);
-			else if (key.Keycode == Key.Key3) ShopBuy(3);
-			else if (key.Keycode == Key.S) ShopSell();
-			return;
-		}
-
-		// The crafting panel is modal the same way: number keys
-		// craft, Esc closes, everything farm-related waits.
-		if (_craftOpen)
-		{
-			if (key.Keycode == Key.Key1) CraftRecipe(1);
-			else if (key.Keycode == Key.Key2) CraftRecipe(2);
-			else if (key.Keycode == Key.Key3) CraftRecipe(3);
-			else if (key.Keycode == Key.Key4) CraftRecipe(4);
-			else if (key.Keycode == Key.Key5) CraftRecipe(5);
+			if (code == Key.Key1) ShopBuy(1);
+			else if (code == Key.Key2) ShopBuy(2);
+			else if (code == Key.Key3) ShopBuy(3);
+			else if (code == Key.S) ShopSell();
 			return;
 		}
 
 		// While a dialogue is open, E advances it and everything else
 		// farm-related waits (movement still works; walking away
-		// closes the chat, see _PhysicsProcess).
+		// closes the chat, see HandleNpcs).
 		if (_talkingNpc != null)
 		{
-			if (key.Keycode == Key.E) AdvanceDialogue();
+			if (code == Key.E) AdvanceDialogue();
 			return;
 		}
 
-		// fix/ui-pass: H opens the help overlay from the farm
-		// (never from inside another modal — those own their keys).
-		if (key.Keycode == Key.H) { OpenHelp(); return; }
+		// Menu entry points from the farm.
+		if (code == Key.Tab) { OpenTabMenu(_menuTab); return; }
+		if (code == Key.M) { OpenPauseMenu(); return; }
+		if (code == Key.C) { OpenTabMenu(MenuTab.Craft); return; }
+		if (code == Key.H) { OpenTabMenu(MenuTab.Help); return; }
 
 		// E priority: nearest NPC in talk range first, then the
 		// nearest plot, then the nearest gather node. Talk range
@@ -467,28 +430,28 @@ public partial class Main : Node2D
 		// the NPC check runs first, so a villager within 150px
 		// still wins over a plot; only past 150px does the plot
 		// take over.
-		if (key.Keycode == Key.E)
+		if (code == Key.E)
 		{
 			var npc = NearestNpc();
 			if (npc != null) TalkTo(npc);
 			else if (IsNearPlot()) TryPlantOrHarvest();
 			else TryGather();
 		}
-		if (key.Keycode == Key.R) TryEat();
-		if (key.Keycode == Key.Q) TrySell();
-		if (key.Keycode == Key.B) TryBuySeed();
-		if (key.Keycode == Key.C) OpenCraft();
-		if (key.Keycode == Key.F) TryEatMeal();
-		if (key.Keycode == Key.G) TryFertilise();
-		if (key.Keycode == Key.T) TryTame();
-		if (key.Keycode == Key.Space) TrySwing();
+		if (code == Key.R) TryEat();
+		if (code == Key.Q) TrySell();
+		if (code == Key.B) TryBuySeed();
+		if (code == Key.F) TryEatMeal();
+		if (code == Key.G) TryFertilise();
+		if (code == Key.T) TryTame();
+		if (code == Key.Space) TrySwing();
 	}
 
 	private void HandleMove()
 	{
-		// The shop, the crafting panel and the help overlay are
-		// modal: no movement while any of them is open.
-		if (_shopOpen || _craftOpen || _helpOpen)
+		// Full-screen menus and the shop block movement; dialogue
+		// deliberately does not — walking away is how a chat ends
+		// (HandleNpcs closes it past DialogueCloseRange).
+		if (WorldFrozen || _shopOpen)
 		{
 			_player.Velocity = Vector2.Zero;
 			return;

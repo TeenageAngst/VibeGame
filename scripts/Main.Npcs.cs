@@ -153,8 +153,11 @@ public partial class Main : Node2D
 			}
 		}
 
-		// Walking away from a chat ends it.
+		// Walking away from a chat ends it. Never while Bram's shop
+		// is open: the shop rides on the same dialogue coupling, and
+		// CloseShop is the one thing that tears it down.
 		if (_talkingNpc != null
+			&& !_shopOpen
 			&& _player.GlobalPosition.DistanceTo(_talkingNpc.Node.GlobalPosition) > DialogueCloseRange)
 			CloseDialogue();
 	}

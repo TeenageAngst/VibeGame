@@ -3,13 +3,13 @@ using Godot;
 
 namespace VibeGame;
 
-/// HUD (fix/ui-pass): one consolidated status bar, the shared
-/// modal-panel style, the fading message feed, and the help
-/// overlay. One bar, one feed, one help screen — nothing
-/// instructional stays on the screen permanently.
+/// HUD: one consolidated status bar, the shared modal-panel style,
+/// the fading message feed, and the tiny bottom-right affordance.
+/// The long resources / consumables / helper rows moved into the
+/// menu's Bag tab; the old H help overlay moved into the Help tab.
 public partial class Main : Node2D
 {
-	private static StyleBoxFlat PanelStyle()
+	internal static StyleBoxFlat PanelStyle()
 	{
 		var style = new StyleBoxFlat
 		{
@@ -22,7 +22,7 @@ public partial class Main : Node2D
 		return style;
 	}
 
-	private static Label MakeHudLabel(string text, int fontSize, Color? color = null)
+	internal static Label MakeHudLabel(string text, int fontSize, Color? color = null)
 	{
 		var label = new Label { Text = text };
 		label.AddThemeFontSizeOverride("font_size", fontSize);
@@ -41,7 +41,9 @@ public partial class Main : Node2D
 			? $"Influence: {_influence} / {Influence.Max}"
 			: $"Influence: {_influence} / {Influence.Max} — {Influence.TierName(_influenceTier)}";
 		_influenceBar.Value = _influence;
-		// Row B: energy, bag, plots, swing.
+		// Row B: energy, gold + plot counts, swing readiness. The
+		// resources, consumables and helper rows now live in the
+		// Bag tab (Tab), so the bar stays short.
 		_energyLabel.Text = $"Energy: {_energy} / {MaxEnergy}";
 		var ready = 0;
 		var growing = 0;
@@ -50,24 +52,12 @@ public partial class Main : Node2D
 			if (plot.State == PlotState.Ready) ready++;
 			if (plot.State == PlotState.Growing) growing++;
 		}
-		_statusLabel.Text = $"Gold: {_gold}g  ·  Corn: {_corn}  ·  Strange corn: {_exoticCorn}  ·  Seeds: {_seeds}  ·  Strange seeds: {_strangeSeeds}  ·  Plots: {ready} ready, {growing} growing";
+		_statusLabel.Text = $"Gold: {_gold}g  ·  Plots: {ready} ready, {growing} growing, {_plots.Count - ready - growing} empty";
 		_swingLabel.Text = _swingCooldown > 0
 			? $"Swing: {_swingCooldown:F1}s"
 			: "Swing: READY";
-		// Row C: gathered resources and consumables.
-		_resourcesLabel.Text = $"Wood: {_wood}  ·  Berries: {_berries}  ·  Stone: {_stone}  ·  Ore: {_ore}  ·  Meals: {_meals}  ·  Fertiliser: {_fertiliser}  ·  Preserves: {_preserves}";
-		// Row D: helper / hoe and swing. The helper line is status
-		// only — the how-to (feed a critter a strange corn with T)
-		// lives in the help overlay, not on the bar. The old long
-		// line ran past the 1280px edge (ui5 playtest).
-		var helper = TamedHelper();
-		_helperLabel.Text = helper != null
-			? $"Helper: tamed {helper.Name}  ·  Hoe: {(_hasSturdyHoe ? "sturdy (+1 harvest)" : "plain")}"
-			: $"Helper: none  ·  Hoe: {(_hasSturdyHoe ? "sturdy (+1 harvest)" : "plain")}";
 		if (_shopOpen)
 			UpdateShopUi();
-		else if (_craftOpen)
-			UpdateCraftUi();
 	}
 
 	// The message feed: one spot, top-right under the status bar,
@@ -107,6 +97,14 @@ public partial class Main : Node2D
 		}
 	}
 
+	// Loading a save resets the feed, so no pre-load line lingers.
+	private void ClearFeed()
+	{
+		foreach (var entry in _feedEntries)
+			entry.Label.QueueFree();
+		_feedEntries.Clear();
+	}
+
 	private void UpdateMessageFeed(double delta)
 	{
 		for (var i = _feedEntries.Count - 1; i >= 0; i--)
@@ -127,65 +125,17 @@ public partial class Main : Node2D
 		}
 	}
 
-	// The help overlay: the full controls list, behind H. The only
-	// instructional text left on screen is the tiny "H — help"
-	// affordance in the bottom-right corner.
-	private void BuildHelpOverlay()
-	{
-		_helpPanel = new PanelContainer
-		{
-			Name = "HelpPanel",
-			Visible = false
-		};
-		// Centred but shifted down: the four-row status bar ends
-		// at y≈170, and the old centred offsets put the panel top
-		// at y=100, covering the bar's bottom row (ui5 playtest).
-		_helpPanel.SetAnchorsPreset(Control.LayoutPreset.Center);
-		_helpPanel.OffsetLeft = -360;
-		_helpPanel.OffsetTop = -180;
-		_helpPanel.OffsetRight = 360;
-		_helpPanel.OffsetBottom = 260;
-		_helpPanel.AddThemeStyleboxOverride("panel", PanelStyle());
-		var vbox = new VBoxContainer();
-		var title = MakeHudLabel("Controls", 24, new Color(1f, 0.9f, 0.55f));
-		var body = new Label
-		{
-			Text = "Move — arrow keys / WASD\nE — talk · plant · harvest · gather (nearest)\nSpace — swing tool\nQ — sell corn · B — buy a seed (5g) · R — eat corn\nF — eat a meal or preserves · G — fertilise a growing plot\nT — tame a critter (feed it a strange corn)\nC — crafting · Esc — close a panel, or quit",
-			AutowrapMode = TextServer.AutowrapMode.WordSmart
-		};
-		body.AddThemeFontSizeOverride("font_size", 20);
-		var footer = MakeHudLabel("H — close  ·  Esc — close", 16, new Color(0.75f, 0.75f, 0.75f));
-		vbox.AddChild(title);
-		vbox.AddChild(body);
-		vbox.AddChild(footer);
-		_helpPanel.AddChild(vbox);
-		GetNode<CanvasLayer>("UI").AddChild(_helpPanel);
-	}
-
-	private void OpenHelp()
-	{
-		_helpOpen = true;
-		_helpPanel.Visible = true;
-		GD.Print("[ui] Help opened.");
-	}
-
-	private void CloseHelp()
-	{
-		_helpOpen = false;
-		_helpPanel.Visible = false;
-		GD.Print("[ui] Help closed.");
-	}
-
+	// The only permanent instructional text: the menu keys.
 	private void BuildHelpAffordance()
 	{
 		_helpAffordance = new Label
 		{
 			Name = "HelpAffordance",
-			Text = "H — help",
+			Text = "Tab — menu · M — pause",
 			HorizontalAlignment = HorizontalAlignment.Right
 		};
 		_helpAffordance.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
-		_helpAffordance.OffsetLeft = -110;
+		_helpAffordance.OffsetLeft = -260;
 		_helpAffordance.OffsetTop = -38;
 		_helpAffordance.OffsetRight = -16;
 		_helpAffordance.OffsetBottom = -16;
