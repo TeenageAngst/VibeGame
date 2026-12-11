@@ -9,8 +9,8 @@ namespace VibeGame;
 public partial class Main : Node2D
 {
 	// A villager: cleaned placeholder sprite, slow wander in a small
-	// home patch of the farm, a few dialogue lines, and (for Bram)
-	// a shop. NPCs never leave the farm rect and never cross a plot.
+	// home patch of the village, a few dialogue lines, and (for Bram)
+	// a shop. NPCs never leave the village rect and never cross a plot.
 	private class Npc
 	{
 		public Node2D Node = null!;
@@ -27,20 +27,18 @@ public partial class Main : Node2D
 	}
 
 	// feat/villagers: the three cleaned villager sprites, each with a
-	// distinct home patch spread across the farm so they stop reading
-	// as one knot — Mabel by the house (grid (-2,-1), the planks
-	// house sprite sits near (-1,0)), Bram by his old shop spot
-	// east of the plots (5,3), Pip by the grove gate (4,6), two
-	// cells east of the gate mouth (1..2,7). Homes are 500+px apart
-	// (talk range is 150px, wander ±70px), so standing at one
-	// villager can no longer put a neighbour in talk range. Every
-	// home patch stays inside the farm rect, clear of the plots
-	// (gx <= 2), the corridors, and the fences.
+	// distinct home patch in the village west of the forest — Mabel by
+	// the north-west home (-28,3), Bram by the north-east home
+	// (-25,3), Pip by the south home (-28,8). Homes are 500+px apart
+	// (talk range is 150px, wander ±70px), so standing at one villager
+	// can no longer put a neighbour in talk range. Each HomeRect keeps
+	// the wander patch clear of the home footprint (a home covers two
+	// cells; the patch is three).
 	private void BuildNpcs()
 	{
-		AddNpc("Mabel", "elder farmer", _texVillager1, -2, -1, false);
-		AddNpc("Bram", "shopkeeper", _texVillager2, 5, 3, true);
-		AddNpc("Pip", "gardener", _texVillager3, 4, 6, false);
+		AddNpc("Mabel", "elder farmer", _texVillager1, -28, 3, false);
+		AddNpc("Bram", "shopkeeper", _texVillager2, -25, 3, true);
+		AddNpc("Pip", "gardener", _texVillager3, -28, 8, false);
 	}
 
 	private void AddNpc(string name, string role, Texture2D texture,
@@ -133,8 +131,8 @@ public partial class Main : Node2D
 		{
 			// Slow wander, same shape as the critters, but the target
 			// is clamped into the NPC's home patch (itself inside the
-			// farm rect), so an NPC can never reach a fence, a plot
-			// or a corridor.
+			// village rect), so an NPC can never reach a fence or a
+			// village home.
 			npc.WanderTimer -= delta;
 			var toTarget = npc.Target - npc.Node.Position;
 			if (toTarget.Length() < 8f || npc.WanderTimer <= 0)
@@ -162,12 +160,12 @@ public partial class Main : Node2D
 			CloseDialogue();
 	}
 
-	// Clamp a world position into the farm rect and the NPC's home
+	// Clamp a world position into the village rect and the NPC's home
 	// patch, in grid space (same continuous bounds as IsoGrid.ClampToRect).
 	private static Vector2 ClampNpcPosition(Vector2 world, Rect2I homeRect)
 	{
 		var grid = IsoGrid.WorldToGrid(world);
-		grid = IsoGrid.ClampToRect(grid, FarmRect);
+		grid = IsoGrid.ClampToRect(grid, VillageRect);
 		grid = IsoGrid.ClampToRect(grid, homeRect);
 		return IsoGrid.GridToWorld(grid.X, grid.Y);
 	}

@@ -8,30 +8,36 @@ namespace VibeGame;
 /// readout, and the Influence tint pass over the whole map.
 public partial class Main : Node2D
 {
-	// Map layout (feat/map-biomes). The farm home base stays the centre
-	// (plots, home, thicket as before); three areas branch off it through
-	// 2-wide dirt corridors, so the player walks there — no teleporting.
-	// Ground cells are the union of these rects; the player is clamped
-	// to the nearest point in the walkable union, so no walkable edge
-	// ever leads into void.
-	//   Farm:    gx -3..6,  gy -3..6
-	//   Forest:  gx -12..-6, gy -2..5   (west,  via corridor gx -5..-4, gy 1..2)
-	//   Mines:   gx -2..5,  gy -12..-6 (north, via corridor gx 1..2,  gy -5..-4)
-	//   Exotic:  gx -2..5,  gy 9..16   (south, via corridor gx 1..2,  gy 7..8)
-	// Area ids: 0 Farm, 1 Forest, 2 Mines, 3 Exotic.
-	private static readonly Rect2I FarmRect = new(-3, -3, 10, 10);
+	// Map layout (feat/farm-expansion). The farm home base stays the
+	// centre, now a 20x20 plot centred on the old 10x10 farm; a village
+	// sits west beyond the forest, connected by a dirt path. Three areas
+	// branch off the farm through corridors, so the player walks there —
+	// no teleporting. Ground cells are the union of these rects; the
+	// player is clamped to the nearest point in the walkable union, so no
+	// walkable edge ever leads into void.
+	//   Farm:    gx -8..11,  gy -8..11  (20x20, centred on the old farm)
+	//   Forest:  gx -20..-14, gy -2..5   (west, via corridor gx -13..-9, gy 3..4)
+	//   Village: gx -30..-24, gy 0..9    (far west, via path gx -23..-21, gy 3..4)
+	//   Mines:   gx -2..5,   gy -18..-12 (north, via corridor gx 1..2, gy -11..-9)
+	//   Exotic:  gx -2..5,   gy 15..22  (south, via corridor gx 1..2, gy 12..14)
+	// Area ids: 0 Farm, 1 Forest, 2 Mines, 3 Exotic, 4 Village.
+	private static readonly Rect2I FarmRect = new(-8, -8, 20, 20);
 
-	private static readonly Rect2I ForestRect = new(-12, -2, 7, 8);
+	private static readonly Rect2I ForestRect = new(-20, -2, 7, 8);
 
-	private static readonly Rect2I ForestCorridor = new(-5, 1, 2, 2);
+	private static readonly Rect2I ForestCorridor = new(-13, 3, 5, 2);
 
-	private static readonly Rect2I MinesRect = new(-2, -12, 8, 7);
+	private static readonly Rect2I VillageRect = new(-30, 0, 7, 10);
 
-	private static readonly Rect2I MinesCorridor = new(1, -5, 2, 2);
+	private static readonly Rect2I VillagePath = new(-23, 3, 3, 2);
 
-	private static readonly Rect2I ExoticRect = new(-2, 9, 8, 8);
+	private static readonly Rect2I MinesRect = new(-2, -18, 8, 7);
 
-	private static readonly Rect2I ExoticCorridor = new(1, 7, 2, 2);
+	private static readonly Rect2I MinesCorridor = new(1, -11, 2, 3);
+
+	private static readonly Rect2I ExoticRect = new(-2, 15, 8, 8);
+
+	private static readonly Rect2I ExoticCorridor = new(1, 12, 2, 3);
 
 	// One ground tile: which area it belongs to (texture + tint), and
 	// whether it sits on the union boundary (darker edge tint) or is
@@ -57,6 +63,7 @@ public partial class Main : Node2D
 			(FarmRect, 0), (ForestRect, 1), (ForestCorridor, 1),
 			(MinesRect, 2), (MinesCorridor, 2),
 			(ExoticRect, 3), (ExoticCorridor, 3),
+			(VillageRect, 4), (VillagePath, 4),
 		};
 		foreach (var (rect, area) in areas)
 		{
@@ -124,20 +131,35 @@ public partial class Main : Node2D
 		hay.Centered = false;
 		hay.Offset = IsoGrid.TileOffset();
 
+		// Static world cells are reserved so they can never be tilled
+		// or built over: the farm house, the thicket, the two showcase
+		// cells, and the two farm decor cells (sack (0,0), hay (3,2)).
+		// The village homes get BlockCell() in BuildVillageHomes() —
+		// solid, not merely reserved — which runs before BuildPlots().
+		ReserveCell(new Vector2I(-1, 0)); // farm house
+		ReserveCell(new Vector2I(3, 0)); // thicket
+		ReserveCell(new Vector2I(4, 0)); // showcase: exotic plant
+		ReserveCell(new Vector2I(5, 0)); // showcase: strange animal
+		ReserveCell(new Vector2I(0, 0)); // decor: sack
+		ReserveCell(new Vector2I(3, 2)); // decor: hay
+
 		// Start player on open dirt near the plots.
 		_player.Position = IsoGrid.GridToWorld(3, 3);
 	}
 
-	// Corridor cells plus a dirt trail from each corridor mouth into
-	// its area: forest trail west along gy 1..2, mines trail north
-	// along gx 1..2, exotic trail south along gx 1..2.
+	// Corridor cells plus the dirt trails that read as paths: the farm
+	// path across gy 3..4, the village path west of the forest, the
+	// forest trail along gy 3..4, the mines trail along gx 1..2, and
+	// the exotic trail along gx 1..2.
 	private static bool IsPathCell(Vector2I cell)
 	{
 		if (ForestCorridor.HasPoint(cell) || MinesCorridor.HasPoint(cell) || ExoticCorridor.HasPoint(cell))
 			return true;
-		if (cell.Y >= 1 && cell.Y <= 2 && cell.X >= -10 && cell.X <= -6) return true; // forest trail
-		if (cell.X >= 1 && cell.X <= 2 && cell.Y >= -10 && cell.Y <= -6) return true; // mines trail
-		if (cell.X >= 1 && cell.X <= 2 && cell.Y >= 9 && cell.Y <= 13) return true; // exotic trail
+		if (VillagePath.HasPoint(cell)) return true; // village path
+		if (cell.Y >= 3 && cell.Y <= 4 && cell.X >= -7 && cell.X <= 2) return true; // farm path
+		if (cell.Y >= 3 && cell.Y <= 4 && cell.X >= -20 && cell.X <= -14) return true; // forest trail
+		if (cell.X >= 1 && cell.X <= 2 && cell.Y >= -17 && cell.Y <= -12) return true; // mines trail
+		if (cell.X >= 1 && cell.X <= 2 && cell.Y >= 15 && cell.Y <= 18) return true; // exotic trail
 		return false;
 	}
 
@@ -201,7 +223,7 @@ public partial class Main : Node2D
 			{
 				Name = $"ExoticGate_{gx}",
 				Texture = _texGateClosed,
-				Position = IsoGrid.GridToWorld(gx, 7),
+				Position = IsoGrid.GridToWorld(gx, 12),
 				Centered = false,
 				Offset = IsoGrid.TileOffset()
 			};
@@ -218,6 +240,26 @@ public partial class Main : Node2D
 	}
 
 	private bool ExoticGateOpen() => _influenceTier >= Influence.GateTier;
+
+	// The three static village homes in the village west of the forest:
+	// each a 2x2 footprint of VillageHome instances, blocking all four
+	// cells. Static content — never saved, never demolishable. Blocking
+	// is the HandleMove cell check (IsSolidBlockedCell), not collision
+	// nodes: there are no StaticBody2D nodes anywhere in this game.
+	private void BuildVillageHomes()
+	{
+		var scene = GD.Load<PackedScene>("res://scenes/buildings/VillageHome.tscn");
+		var world = GetNode<Node2D>("World");
+		foreach (var (ox, oy) in new[] { (-29, 0), (-26, 0), (-29, 5) })
+		{
+			var home = scene.Instantiate<Node2D>();
+			home.Position = IsoGrid.GridToWorld(ox, oy);
+			world.AddChild(home);
+			for (var dx = 0; dx <= 1; dx++)
+				for (var dy = 0; dy <= 1; dy++)
+					BlockCell(new Vector2I(ox + dx, oy + dy));
+		}
+	}
 
 	private void BuildThicket()
 	{
@@ -272,15 +314,15 @@ public partial class Main : Node2D
 	{
 		var world = GetNode<Node2D>("World");
 		var bushTint = new Color(0.25f, 0.55f, 0.25f);
-		AddDecor(world, _texHayBales, bushTint, -6, -1);
-		AddDecor(world, _texHayBales, bushTint, -11, 4);
-		AddDecor(world, _texHayBales, bushTint, -9, -2);
-		AddDecor(world, _texHayBales, bushTint, -12, 3);
-		AddDecor(world, _texLadder, Colors.White, 5, -7);
-		AddDecor(world, _texSack, new Color(0.6f, 0.6f, 0.65f), -2, -9);
-		AddDecor(world, _texHayBales, new Color(0.55f, 0.55f, 0.6f), 1, -12);
-		AddDecor(world, _texExoticPlant, new Color(0.4f, 0.35f, 0.55f), 4, 10, 0.6f);
-		AddDecor(world, _texExoticPlant, new Color(0.4f, 0.35f, 0.55f), -1, 14, 0.6f);
+		AddDecor(world, _texHayBales, bushTint, -14, -1);
+		AddDecor(world, _texHayBales, bushTint, -19, 4);
+		AddDecor(world, _texHayBales, bushTint, -17, -2);
+		AddDecor(world, _texHayBales, bushTint, -20, 3);
+		AddDecor(world, _texLadder, Colors.White, 5, -13);
+		AddDecor(world, _texSack, new Color(0.6f, 0.6f, 0.65f), -2, -15);
+		AddDecor(world, _texHayBales, new Color(0.55f, 0.55f, 0.6f), 1, -18);
+		AddDecor(world, _texExoticPlant, new Color(0.4f, 0.35f, 0.55f), 4, 16, 0.6f);
+		AddDecor(world, _texExoticPlant, new Color(0.4f, 0.35f, 0.55f), -1, 20, 0.6f);
 	}
 
 	private void AddDecor(Node2D world, Texture2D texture, Color modulate, int gx, int gy, float scale = 1f)
@@ -298,12 +340,12 @@ public partial class Main : Node2D
 		world.AddChild(sprite);
 	}
 
-	// The walkable rects: the farm, forest and mines always; the exotic
-	// corridor and grove only once the gate is open.
+	// The walkable rects: the farm, forest, village and mines always;
+	// the exotic corridor and grove only once the gate is open.
 	private List<Rect2I> WalkableRects()
 	{
 		var rects = new List<Rect2I>
-			{ FarmRect, ForestRect, ForestCorridor, MinesRect, MinesCorridor };
+			{ FarmRect, ForestRect, ForestCorridor, VillageRect, VillagePath, MinesRect, MinesCorridor };
 		if (ExoticGateOpen())
 		{
 			rects.Add(ExoticRect);
@@ -343,6 +385,7 @@ public partial class Main : Node2D
 		if (IsoGrid.ContainsGridPoint(ExoticRect, grid) || IsoGrid.ContainsGridPoint(ExoticCorridor, grid)) return "Exotic";
 		if (IsoGrid.ContainsGridPoint(MinesRect, grid) || IsoGrid.ContainsGridPoint(MinesCorridor, grid)) return "Mines";
 		if (IsoGrid.ContainsGridPoint(ForestRect, grid) || IsoGrid.ContainsGridPoint(ForestCorridor, grid)) return "Forest";
+		if (IsoGrid.ContainsGridPoint(VillageRect, grid) || IsoGrid.ContainsGridPoint(VillagePath, grid)) return "Village";
 		return "Farm";
 	}
 

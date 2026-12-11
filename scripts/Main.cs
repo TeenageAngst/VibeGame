@@ -353,6 +353,7 @@ public partial class Main : Node2D
 		BuildGround();
 		BuildFences();
 		BuildGate();
+		BuildVillageHomes();
 		BuildPlots();
 		BuildThicket();
 		BuildArtShowcase();
@@ -504,13 +505,22 @@ public partial class Main : Node2D
 		// World bounds: clamp the player inside the walkable union so
 		// they can never walk off into the void.
 		var attempted = IsoGrid.WorldToGrid(_player.Position);
+		var beforeMove = _player.Position;
 		var clamped = ClampToWalkable(attempted);
+		var targetCell = new Vector2I(
+			Mathf.RoundToInt(clamped.X), Mathf.RoundToInt(clamped.Y));
+		if (IsSolidBlockedCell(targetCell))
+		{
+			_player.Position = beforeMove;
+			_player.Velocity = Vector2.Zero;
+			return; // stay where we were; do not snap into the building
+		}
 		_player.Position = IsoGrid.GridToWorld(clamped.X, clamped.Y);
 
 		// Pushing on the locked exotic gate: say why, throttled so it
 		// does not spam the status line every frame.
 		if (!ExoticGateOpen() && _gateFlashTimer <= 0
-			&& attempted.Y > 6.5f && attempted.X >= 0.5f && attempted.X <= 2.5f
+			&& attempted.Y > 11.5f && attempted.X >= 0.5f && attempted.X <= 2.5f
 			&& dir.Y > 0)
 		{
 			Flash("A strange stillness bars the way south. The farm must change first (Influence 25).");
