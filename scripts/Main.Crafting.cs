@@ -138,8 +138,8 @@ public partial class Main : Node2D
 		GD.Print($"[craft] Ate hearty meal. Energy now {_energy}. Meals now {_meals}.");
 	}
 
-	// G uses a strange fertiliser on the nearest growing plot:
-	// that crop is ready at once. No growing plot in range, no use.
+	// G uses a strange fertiliser on the highlighted growing plot:
+	// that crop is ready at once. No such plot highlighted, no use.
 	private void TryFertilise()
 	{
 		if (_fertiliser <= 0)
@@ -147,21 +147,14 @@ public partial class Main : Node2D
 			Flash("No strange fertiliser. Craft one with C (1 strange corn + 1 ore).");
 			return;
 		}
-		Plot? best = null;
-		var bestDist = InteractRange;
-		foreach (var plot in _plots)
-		{
-			if (plot.State != PlotState.Growing) continue;
-			var d = _player.GlobalPosition.DistanceTo(plot.Sprite.Position);
-			if (d < bestDist)
-			{
-				bestDist = d;
-				best = plot;
-			}
-		}
+		Plot? best = _currentTarget != null
+			&& _currentTarget.Kind == TargetKind.Plot
+			&& _currentTarget.Plot!.State == PlotState.Growing
+			? _currentTarget.Plot
+			: null;
 		if (best == null)
 		{
-			Flash("No growing crop close enough to fertilise.");
+			Flash("Highlight a growing plot to fertilise.");
 			return;
 		}
 		_fertiliser--;

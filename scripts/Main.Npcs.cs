@@ -172,22 +172,6 @@ public partial class Main : Node2D
 		return IsoGrid.GridToWorld(grid.X, grid.Y);
 	}
 
-	private Npc? NearestNpc()
-	{
-		Npc? best = null;
-		var bestDist = TalkRange;
-		foreach (var npc in _npcs)
-		{
-			var d = _player.GlobalPosition.DistanceTo(npc.Node.GlobalPosition);
-			if (d < bestDist)
-			{
-				bestDist = d;
-				best = npc;
-			}
-		}
-		return best;
-	}
-
 	private void TalkTo(Npc npc)
 	{
 		_talkingNpc = npc;

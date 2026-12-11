@@ -96,43 +96,6 @@ public partial class Main : Node2D
 		}
 	}
 
-	private Plot? NearestPlot()
-	{
-		Plot? best = null;
-		// InteractRange (165px): the spawn point sits 128px from the
-		// nearest plot, and plots are 143px apart, so the radius
-		// reaches a neighbouring plot from a plot centre — but the
-		// *nearest* plot wins, and the plot underfoot is ~0px away,
-		// so standing on a plot always picks that plot. No dead zone
-		// between plots any more, and the nearer plot is still the
-		// predictable one.
-		var bestDist = InteractRange;
-		foreach (var plot in _plots)
-		{
-			var d = _player.GlobalPosition.DistanceTo(plot.Sprite.Position);
-			if (d < bestDist)
-			{
-				bestDist = d;
-				best = plot;
-			}
-		}
-		return best;
-	}
-
-	private bool IsNearPlot() => NearestPlot() != null;
-
-	private void TryPlantOrHarvest(bool preferExotic)
-	{
-		var plot = NearestPlot();
-		if (plot == null) return;
-		switch (plot.State)
-		{
-			case PlotState.Empty: TryPlant(plot, preferExotic); break;
-			case PlotState.Ready: TryHarvest(plot); break;
-			case PlotState.Growing: Flash("It's still growing..."); break;
-		}
-	}
-
 	private bool StartCrop(Plot plot, CropKind kind)
 	{
 		if (!SpendEnergy(PlantEnergyCost)) return false;

@@ -243,9 +243,9 @@ public partial class Main : Node2D
 			critter.HarvestCooldown = 1.0; // check again in a second
 	}
 
-	// T tames the nearest living wild critter in range, if you carry
-	// a strange corn to feed it. One helper at a time; the tamed
-	// critter harvests ready plots for you (see HandleCritters).
+	// T tames the highlighted wild critter, if you carry a strange
+	// corn to feed it. One helper at a time; the tamed critter
+	// harvests ready plots for you (see HandleCritters).
 	private void TryTame()
 	{
 		if (HasHelper())
@@ -253,21 +253,14 @@ public partial class Main : Node2D
 			Flash("You already have a helper. One is enough for this farm.");
 			return;
 		}
-		Critter? best = null;
-		var bestDist = InteractRange;
-		foreach (var critter in _critters)
-		{
-			if (!critter.Alive || critter.Tamed) continue;
-			var d = _player.GlobalPosition.DistanceTo(critter.Node.Position);
-			if (d < bestDist)
-			{
-				bestDist = d;
-				best = critter;
-			}
-		}
+		// Taming follows the highlight now: face the wild critter you
+		// want, not merely the nearest one.
+		Critter? best = _currentTarget != null && _currentTarget.Kind == TargetKind.Critter
+			? _currentTarget.Critter
+			: null;
 		if (best == null)
 		{
-			Flash("No wild critter close enough to tame.");
+			Flash("Highlight a wild critter to tame.");
 			return;
 		}
 		if (_exoticCorn <= 0)
@@ -300,7 +293,7 @@ public partial class Main : Node2D
 		return null;
 	}
 
-	private void TrySwing()
+	private void TrySwingAt(Critter target)
 	{
 		if (_swingCooldown > 0) return;
 		_swingCooldown = SwingCooldownSeconds;
@@ -309,28 +302,8 @@ public partial class Main : Node2D
 			_swingArc.Visible = true;
 			_swingArcTimer = SwingArcSeconds;
 		}
-		// Hit the nearest living wild critter in range, whichever
-		// area it belongs to; every critter drops strange corn.
-		// A tamed helper cannot be hit — it works for you now.
-		Critter? target = null;
-		var bestDist = SwingRange;
-		foreach (var critter in _critters)
-		{
-			if (!critter.Alive || critter.Tamed) continue;
-			var d = _player.GlobalPosition.DistanceTo(critter.Node.GlobalPosition);
-			if (d <= bestDist)
-			{
-				bestDist = d;
-				target = critter;
-			}
-		}
-		if (target == null)
-		{
-			Flash(_critters.Exists(c => c.Alive)
-				? "Swung at empty air."
-				: "The wild is quiet... for now.");
-			return;
-		}
+		// Strike the highlighted critter; every critter drops strange
+		// corn. A tamed helper is never highlighted — it works for you.
 		target.Hp--;
 		// Knock the critter away from the player a little.
 		var away = (target.Node.GlobalPosition - _player.GlobalPosition).Normalized();

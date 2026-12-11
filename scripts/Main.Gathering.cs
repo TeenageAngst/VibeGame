@@ -74,31 +74,8 @@ public partial class Main : Node2D
 		}
 	}
 
-	private GatherNode? NearestGatherNode()
+	private void TryGather(GatherNode node)
 	{
-		GatherNode? best = null;
-		var bestDist = InteractRange;
-		foreach (var node in _gatherNodes)
-		{
-			if (!node.Available) continue;
-			var d = _player.GlobalPosition.DistanceTo(node.Sprite.Position);
-			if (d < bestDist)
-			{
-				bestDist = d;
-				best = node;
-			}
-		}
-		return best;
-	}
-
-	private void TryGather()
-	{
-		var node = NearestGatherNode();
-		if (node == null)
-		{
-			Flash("Nothing to gather here.");
-			return;
-		}
 		if (!SpendEnergy(GatherEnergyCost)) return;
 		node.Available = false;
 		node.RespawnTimer = GatherRespawnSeconds;

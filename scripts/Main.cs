@@ -32,7 +32,7 @@ public partial class Main : Node2D
 	// Critter tuning.
 	private const float CritterWanderRadius = 100f;
 	private const double CritterRespawnSeconds = 20.0;
-	private const float SwingRange = 145f;
+	private const float SwingRange = 165f;
 	private const double SwingCooldownSeconds = 0.4;
 	private const double SwingArcSeconds = 0.25;
 
@@ -373,6 +373,7 @@ public partial class Main : Node2D
 
 		HandleMove(delta);
 		HandleGrowth(delta);
+		UpdateTarget();
 		HandleCritters(delta);
 		HandleNpcs(delta);
 		HandleGatherRespawn(delta);
@@ -439,26 +440,16 @@ public partial class Main : Node2D
 		if (code == Key.C) { OpenTabMenu(MenuTab.Craft); return; }
 		if (code == Key.H) { OpenTabMenu(MenuTab.Help); return; }
 
-		// E priority: nearest NPC in talk range first, then the
-		// nearest plot, then the nearest gather node. Talk range
-		// (150px) is narrower than the touch radius (165px), but
-		// the NPC check runs first, so a villager within 150px
-		// still wins over a plot; only past 150px does the plot
-		// take over.
-		if (code == Key.E)
-		{
-			var npc = NearestNpc();
-			if (npc != null) TalkTo(npc);
-			else if (IsNearPlot()) TryPlantOrHarvest(key.ShiftPressed);
-			else TryGather();
-		}
+		// E acts on the highlighted target; Space is an alias. Shift
+		// prefers strange corn when planting.
+		if (code == Key.E) ActOnTarget(key.ShiftPressed);
 		if (code == Key.R) TryEat();
 		if (code == Key.Q) TrySell();
 		if (code == Key.B) TryBuyCorn();
 		if (code == Key.F) TryEatMeal();
 		if (code == Key.G) TryFertilise();
 		if (code == Key.T) TryTame();
-		if (code == Key.Space) TrySwing();
+		if (code == Key.Space) ActOnTarget(key.ShiftPressed);
 	}
 
 	private void HandleMove(double delta)
