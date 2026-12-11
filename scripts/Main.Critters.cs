@@ -36,7 +36,7 @@ public partial class Main : Node2D
 	{
 		// Gold ring at swing range, shown briefly on every swing so the
 		// player can see what the swing covers. Child of the player so
-		// it follows them; hidden until TrySwing() shows it.
+		// it follows them; hidden until TrySwingAt() shows it.
 		// Note: no repeated seam point — a duplicated vertex makes the
 		// triangulator drop the whole polygon (found by playtest).
 		var points = new List<Vector2>();

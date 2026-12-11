@@ -37,17 +37,16 @@ public partial class Main : Node2D
 	private const double SwingArcSeconds = 0.25;
 
 	// Reach tuning (fix/feel): every "am I close enough to touch
-	// it" check shares one radius, 165px — plots (E), gather nodes
-	// (E), fertilising (G) and taming (T). It was 140px, which felt
-	// tight: targets that looked in range read as out of range, and
-	// the swing (120px) whiffed constantly. Plots are 143px apart,
-	// so a 165px radius reaches a neighbouring plot from a plot
-	// centre — but NearestPlot() picks the *nearest*, and the plot
-	// underfoot is ~0px away, so it always wins; the nearer plot is
-	// still predictable, there is just no dead zone between plots
-	// any more. Talk range stays its own 150px: E still checks the
-	// NPC first, so a villager within 150px wins over a plot, and
-	// between 150–165px from a villager the plot/gather wins.
+	// it" check shares one radius, 165px — plots, gather nodes,
+	// fertilising and taming. It was 140px, which felt tight:
+	// targets that looked in range read as out of range, and the
+	// swing (120px) whiffed constantly. Plots are 143px apart, so
+	// a 165px radius reaches a neighbouring plot from a plot
+	// centre — but targeting scores by distance and facing (see
+	// Main.Targeting.cs), so the plot you face and stand near wins,
+	// and stickiness stops the pick flickering between two plots.
+	// Talk range stays its own 150px: an NPC within 150px is a
+	// normal tier-1 candidate, scored alongside plots and nodes.
 
 	// Gather tuning.
 	private const double GatherRespawnSeconds = 20.0;
