@@ -284,7 +284,9 @@ public partial class Main : Node2D
 			{
 				State = (int)plot.State,
 				Kind = (int)plot.Kind,
-				Timer = plot.Timer
+				Timer = plot.Timer,
+				Gx = plot.Grid.X,
+				Gy = plot.Grid.Y
 			});
 		}
 		foreach (var critter in _critters)
@@ -303,6 +305,15 @@ public partial class Main : Node2D
 			{
 				Available = node.Available,
 				RespawnTimer = node.RespawnTimer
+			});
+		}
+		foreach (var building in _buildings)
+		{
+			save.Buildings.Add(new BuildingSaveData
+			{
+				Kind = (int)building.Kind,
+				Gx = building.Origin.X,
+				Gy = building.Origin.Y
 			});
 		}
 		return save;
@@ -340,33 +351,68 @@ public partial class Main : Node2D
 		_pipQuest = Mathf.Clamp(save.PipQuest, 0, 2);
 		_bramQuest = Mathf.Clamp(save.BramQuest, 0, 2);
 
-		// Player: clamp back into the walkable union (the gate state
-		// may have changed with the Influence restore).
-		var grid = ClampToWalkable(IsoGrid.WorldToGrid(new Vector2(save.PlayerX, save.PlayerY)));
-		_player.Position = IsoGrid.GridToWorld(grid.X, grid.Y);
-
-		for (var i = 0; i < _plots.Count; i++)
+		// Shared State/Kind/Timer mapping: the indexed migration loop
+		// and the positioned version-3 loop must decode identically.
+		(PlotState State, CropKind Kind, double Timer) MapPlot(PlotSaveData? saved)
 		{
-			var plot = _plots[i];
-			PlotSaveData? saved = save.Plots != null && i < save.Plots.Count ? save.Plots[i] : null;
-			if (saved == null)
-			{
-				plot.State = PlotState.Empty;
-				plot.Kind = CropKind.Normal;
-				plot.Timer = 0;
-				continue;
-			}
-			plot.State = saved.State switch
+			if (saved == null) return (PlotState.Empty, CropKind.Normal, 0);
+			var state = saved.State switch
 			{
 				1 => PlotState.Growing,
 				2 => PlotState.Ready,
 				_ => PlotState.Empty
 			};
-			plot.Kind = saved.Kind == 1 ? CropKind.Exotic : CropKind.Normal;
-			plot.Timer = Math.Max(0, saved.Timer);
+			var kind = saved.Kind == 1 ? CropKind.Exotic : CropKind.Normal;
+			return (state, kind, Math.Max(0, saved.Timer));
+		}
+
+		if (save.Version >= 3)
+		{
+			// Version 3: plots restore at their saved grid cells;
+			// entries outside the farm rect are ignored.
+			ClearPlots();
+			if (save.Plots != null)
+			{
+				foreach (var p in save.Plots)
+				{
+					var cell = new Vector2I(p.Gx, p.Gy);
+					if (!FarmRect.HasPoint(cell)) continue;
+					var (state, kind, timer) = MapPlot(p);
+					RestorePlot(cell, state, kind, timer);
+				}
+			}
+			// Buildings restore BEFORE the player is repositioned below:
+			// RestoreBuildings runs full placement validation including
+			// the player-position check, so restoring while the player
+			// still sits at the scene spawn keeps a saved player standing
+			// on a solid footprint cell from refusing (and losing) that
+			// building.
+			ClearBuildings();
+			RestoreBuildings(save.Buildings);
+		}
+		else
+		{
+			// Migration (version 2 and 1): the six starter plots from
+			// BuildPlots stay in place; saved states apply by index.
+			for (var i = 0; i < _plots.Count; i++)
+			{
+				PlotSaveData? saved = save.Plots != null && i < save.Plots.Count ? save.Plots[i] : null;
+				var (state, kind, timer) = MapPlot(saved);
+				var plot = _plots[i];
+				plot.State = state;
+				plot.Kind = kind;
+				plot.Timer = timer;
+			}
+			ClearBuildings(); // old saves carry no buildings
 		}
 		SyncAllPlots();
 		ApplyInfluenceVisuals();
+
+		// Player: clamp back into the walkable union (the gate state
+		// may have changed with the Influence restore). This is the final
+		// player repositioning: plot and building restoration has run.
+		var grid = ClampToWalkable(IsoGrid.WorldToGrid(new Vector2(save.PlayerX, save.PlayerY)));
+		_player.Position = IsoGrid.GridToWorld(grid.X, grid.Y);
 
 		var helperKept = false;
 		for (var i = 0; i < _critters.Count; i++)
