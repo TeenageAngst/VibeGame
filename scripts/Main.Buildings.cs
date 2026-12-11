@@ -37,12 +37,16 @@ public partial class Main : Node2D
 	// not a path, not reserved (plot / decor / another building) and not
 	// solid (player / village home). A solid footprint cell may not be
 	// the player's own cell — placement under the player is refused so
-	// the player cannot be trapped. This pass builds only on the farm
-	// (area 0); off-farm placement is refused with the same reasons.
-	private bool CanPlaceBuilding(BuildingKind kind, Vector2I origin)
-		=> CanPlaceBuilding(kind, origin, out _);
+	// the player cannot be trapped. ignorePlayerCell skips ONLY that one
+	// refusal (save restore needs it: the player still sits at the scene
+	// spawn while RestoreBuildings runs); every other check — ground,
+	// area 0, path, reserved, footprint overlap — still applies. This
+	// pass builds only on the farm (area 0); off-farm placement is
+	// refused with the same reasons.
+	private bool CanPlaceBuilding(BuildingKind kind, Vector2I origin, bool ignorePlayerCell = false)
+		=> CanPlaceBuilding(kind, origin, out _, ignorePlayerCell);
 
-	private bool CanPlaceBuilding(BuildingKind kind, Vector2I origin, out string reason)
+	private bool CanPlaceBuilding(BuildingKind kind, Vector2I origin, out string reason, bool ignorePlayerCell = false)
 	{
 		reason = "";
 		var def = BuildingCatalog.Get(kind);
@@ -67,7 +71,7 @@ public partial class Main : Node2D
 				reason = "That spot is taken.";
 				return false;
 			}
-			if (def.IsSolid(origin, cell) && cell == playerCell)
+			if (!ignorePlayerCell && def.IsSolid(origin, cell) && cell == playerCell)
 			{
 				reason = "You are standing there.";
 				return false;
@@ -105,9 +109,9 @@ public partial class Main : Node2D
 	// The scene is loaded at placement time (GD.Load), not in _Ready:
 	// the five building scenes land with task 5, and startup must not
 	// depend on them existing.
-	private bool TryPlaceBuilding(BuildingKind kind, Vector2I origin, bool spendMaterials = true)
+	private bool TryPlaceBuilding(BuildingKind kind, Vector2I origin, bool spendMaterials = true, bool ignorePlayerCell = false)
 	{
-		if (!CanPlaceBuilding(kind, origin)) return false;
+		if (!CanPlaceBuilding(kind, origin, ignorePlayerCell)) return false;
 		var def = BuildingCatalog.Get(kind);
 		if (spendMaterials && !SpendMaterials(def)) return false;
 		var visual = GD.Load<PackedScene>(def.ScenePath).Instantiate<Node2D>();
@@ -201,7 +205,10 @@ public partial class Main : Node2D
 
 	// Save hook: start from empty (ClearBuildings), then re-place each
 	// saved building without charging materials. Entries whose kind is
-	// out of range are ignored.
+	// out of range are ignored. The player-position refusal is skipped
+	// (ignorePlayerCell): the player is still at the scene spawn (3,3)
+	// here, so a saved building covering the spawn cell must restore,
+	// not vanish. Every other validity check still runs.
 	private void RestoreBuildings(List<BuildingSaveData>? saved)
 	{
 		ClearBuildings();
@@ -209,7 +216,7 @@ public partial class Main : Node2D
 		foreach (var entry in saved)
 		{
 			if (entry.Kind < 0 || entry.Kind > (int)BuildingKind.MiniDatacenter) continue;
-			TryPlaceBuilding((BuildingKind)entry.Kind, new Vector2I(entry.Gx, entry.Gy), spendMaterials: false);
+			TryPlaceBuilding((BuildingKind)entry.Kind, new Vector2I(entry.Gx, entry.Gy), spendMaterials: false, ignorePlayerCell: true);
 		}
 	}
 

@@ -264,9 +264,19 @@ public partial class Main : Node2D
 				var def = BuildingCatalog.Get(kind);
 				if (CanPlaceBuilding(kind, cell.Value, out var reason))
 				{
-					TryPlaceBuilding(kind, cell.Value);
-					RefreshBuildButtons();
-					SetBuildStatus($"Built the {def.Name}. Mode stays open — click again to place more.");
+					// CanPlace passing does not guarantee placement:
+					// SpendMaterials can still refuse (it flashes the exact
+					// shortfall in the feed). Honor the return so the status
+					// line never claims a build that did not happen.
+					if (TryPlaceBuilding(kind, cell.Value))
+					{
+						RefreshBuildButtons();
+						SetBuildStatus($"Built the {def.Name}. Mode stays open — click again to place more.");
+					}
+					else
+					{
+						SetBuildStatus("Not enough materials.");
+					}
 				}
 				else
 				{
