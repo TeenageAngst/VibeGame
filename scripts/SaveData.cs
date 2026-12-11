@@ -10,7 +10,7 @@ namespace VibeGame;
 /// </summary>
 public class SaveData
 {
-	public const int CurrentVersion = 2;
+	public const int CurrentVersion = 3;
 
 	public int Version { get; set; } = CurrentVersion;
 	public string SavedAt { get; set; } = "";
@@ -50,6 +50,9 @@ public class SaveData
 	public List<PlotSaveData> Plots { get; set; } = new();
 	public List<CritterSaveData> Critters { get; set; } = new();
 	public List<GatherSaveData> GatherNodes { get; set; } = new();
+	// Version 3: standing farm buildings. Migrated version-2 saves
+	// deserialize this as an empty list.
+	public List<BuildingSaveData> Buildings { get; set; } = new();
 }
 
 public class PlotSaveData
@@ -57,6 +60,18 @@ public class PlotSaveData
 	public int State { get; set; }
 	public int Kind { get; set; }
 	public double Timer { get; set; }
+	// Version 3: the plot's grid position. Version-2 saves have no
+	// value here; the version-3 migration assigns the starter
+	// positions, so a missing value is not a valid position by itself.
+	public int Gx { get; set; }
+	public int Gy { get; set; }
+}
+
+public class BuildingSaveData
+{
+	public int Kind { get; set; }
+	public int Gx { get; set; }
+	public int Gy { get; set; }
 }
 
 public class CritterSaveData

@@ -84,6 +84,14 @@ public partial class Main : Node2D
 	private readonly HashSet<Vector2I> _groundCells = new();
 	private readonly Dictionary<Vector2I, int> _cellArea = new();
 	private readonly HashSet<Vector2I> _pathCells = new();
+	// Farm expansion: shared occupancy. A reserved cell cannot be
+	// tilled or built on (static decor, plots, every footprint cell of
+	// a standing building); a solid cell also blocks the player
+	// (building solid cells, village homes). Plots reserve but are
+	// never solid. Task 1 stores the contracts only — no call sites yet.
+	private readonly HashSet<Vector2I> _reservedCells = new();
+	private readonly HashSet<Vector2I> _solidCells = new();
+	private bool _buildModeOpen;
 	private readonly List<Critter> _critters = new();
 	private readonly List<GatherNode> _gatherNodes = new();
 	private readonly List<Npc> _npcs = new();
@@ -649,5 +657,29 @@ public partial class Main : Node2D
 		_energy -= amount;
 		return true;
 	}
+
+	// Farm expansion: shared occupancy helpers. Callers reserve a cell
+	// to keep it clear of tilling and building; blocking additionally
+	// stops the player. Unblocking is the demolition/release path and
+	// drops the cell from both sets.
+	private void ReserveCell(Vector2I cell) => _reservedCells.Add(cell);
+
+	private void ReleaseCell(Vector2I cell) => _reservedCells.Remove(cell);
+
+	private bool IsCellReserved(Vector2I cell) => _reservedCells.Contains(cell);
+
+	private void BlockCell(Vector2I cell)
+	{
+		_reservedCells.Add(cell);
+		_solidCells.Add(cell);
+	}
+
+	private void UnblockCell(Vector2I cell)
+	{
+		_solidCells.Remove(cell);
+		_reservedCells.Remove(cell);
+	}
+
+	private bool IsSolidBlockedCell(Vector2I cell) => _solidCells.Contains(cell);
 
 }
