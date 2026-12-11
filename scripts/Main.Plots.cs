@@ -22,61 +22,125 @@ public partial class Main : Node2D
 		public Vector2I Grid;
 	}
 
-	// Six plots in a 3x2 block: rows gy=1..2, columns gx=0..2.
+	// Six starter plots in a 3x2 block: rows gy=1..2, columns gx=0..2.
+	// Order matters: version-2 save migration maps indexed plots onto
+	// these positions in this exact order.
 	private static readonly Vector2I[] PlotGrids =
 	{
 		new(0, 1), new(1, 1), new(2, 1),
 		new(0, 2), new(1, 2), new(2, 2),
 	};
 
+	private const int TillEnergyCost = 5;
+
 	private void BuildPlots()
 	{
-		var world = GetNode<Node2D>("World");
-		for (var i = 0; i < PlotGrids.Length; i++)
+		// Plots are now fully runtime-created: retire the scene-placed
+		// placeholder so the starter six come from CreatePlot in
+		// PlotGrids order.
+		if (GetNodeOrNull<Sprite2D>("World/Plot") is { } legacyPlot)
 		{
-			Sprite2D plotSprite;
-			Sprite2D cropSprite;
-			if (i == 0)
-			{
-				// Reuse the plot/crop nodes already placed in the scene.
-				plotSprite = GetNode<Sprite2D>("World/Plot");
-				cropSprite = GetNode<Sprite2D>("World/Plot/Crop");
-			}
-			else
-			{
-				plotSprite = new Sprite2D { Name = $"Plot{i + 1}" };
-				cropSprite = new Sprite2D { Name = "Crop" };
-				plotSprite.AddChild(cropSprite);
-				world.AddChild(plotSprite);
-			}
-
-			var pos = IsoGrid.GridToWorld(PlotGrids[i].X, PlotGrids[i].Y);
-			plotSprite.Position = pos;
-			plotSprite.Texture = _texFarmland;
-			plotSprite.Centered = false;
-			plotSprite.Offset = IsoGrid.TileOffset();
-
-			// Dark diamond outline so a tilled plot reads as a plot
-			// even at 0.75 zoom, before anything sprouts.
-			var border = new Line2D
-			{
-				Name = "PlotBorder",
-				Points = new Vector2[]
-				{
-					new(0, -64), new(128, 0), new(0, 64), new(-128, 0), new(0, -64)
-				},
-				Width = 5f,
-				DefaultColor = new Color(0.28f, 0.14f, 0.06f, 0.95f)
-			};
-			plotSprite.AddChild(border);
-
-			cropSprite.Texture = _texYoung;
-			cropSprite.Centered = false;
-			cropSprite.Offset = IsoGrid.TileOffset();
-			cropSprite.Position = Vector2.Zero;
-
-			_plots.Add(new Plot { Sprite = plotSprite, Crop = cropSprite, Grid = PlotGrids[i] });
+			legacyPlot.QueueFree();
 		}
+
+		foreach (var cell in PlotGrids)
+		{
+			CreatePlot(cell);
+		}
+	}
+
+	// Creates the sprite/border/crop for a tilled plot at `cell`,
+	// registers it in _plots, and reserves the cell so tilling,
+	// building, and decor all treat it as taken.
+	private void CreatePlot(Vector2I cell)
+	{
+		var world = GetNode<Node2D>("World");
+
+		var plotSprite = new Sprite2D { Name = $"Plot_{cell.X}_{cell.Y}" };
+		var cropSprite = new Sprite2D { Name = "Crop" };
+		plotSprite.AddChild(cropSprite);
+		world.AddChild(plotSprite);
+
+		plotSprite.Position = IsoGrid.GridToWorld(cell.X, cell.Y);
+		plotSprite.Texture = _texFarmland;
+		plotSprite.Centered = false;
+		plotSprite.Offset = IsoGrid.TileOffset();
+
+		// Dark diamond outline so a tilled plot reads as a plot
+		// even at 0.75 zoom, before anything sprouts.
+		var border = new Line2D
+		{
+			Name = "PlotBorder",
+			Points = new Vector2[]
+			{
+				new(0, -64), new(128, 0), new(0, 64), new(-128, 0), new(0, -64)
+			},
+			Width = 5f,
+			DefaultColor = new Color(0.28f, 0.14f, 0.06f, 0.95f)
+		};
+		plotSprite.AddChild(border);
+
+		cropSprite.Texture = _texYoung;
+		cropSprite.Centered = false;
+		cropSprite.Offset = IsoGrid.TileOffset();
+		cropSprite.Position = Vector2.Zero;
+
+		ReserveCell(cell);
+		_plots.Add(new Plot { Sprite = plotSprite, Crop = cropSprite, Grid = cell });
+	}
+
+	// Linear scan: a few hundred plots at most, keep it simple.
+	private Plot? PlotAt(Vector2I cell)
+	{
+		foreach (var plot in _plots)
+		{
+			if (plot.Grid == cell) return plot;
+		}
+		return null;
+	}
+
+	// A cell can be tilled only when it is ordinary farm dirt:
+	// walkable ground, farm area, not a path, not reserved by a
+	// building or static decor, and not already a plot.
+	private bool IsTillableCell(Vector2I cell)
+	{
+		if (!_groundCells.Contains(cell)) return false;
+		if (_cellArea[cell] != 0) return false;
+		if (_pathCells.Contains(cell)) return false;
+		if (IsCellReserved(cell)) return false;
+		return PlotAt(cell) == null;
+	}
+
+	private void TryTill(Vector2I cell)
+	{
+		if (!IsTillableCell(cell)) return;
+		if (!SpendEnergy(TillEnergyCost)) return;
+		CreatePlot(cell);
+		Flash("Tilled the soil. Press E again to plant.");
+	}
+
+	// Frees every plot sprite, clears _plots, and releases every
+	// plot cell back to ordinary farm dirt.
+	private void ClearPlots()
+	{
+		foreach (var plot in _plots)
+		{
+			ReleaseCell(plot.Grid);
+			plot.Sprite.QueueFree();
+		}
+		_plots.Clear();
+	}
+
+	// Restores a plot loaded from a save: the cell becomes a plot
+	// again, then its state, kind, and timer are applied.
+	private void RestorePlot(Vector2I cell, PlotState state, CropKind kind, double timer)
+	{
+		CreatePlot(cell);
+		var plot = PlotAt(cell)!;
+		plot.State = state;
+		plot.Kind = kind;
+		plot.Timer = timer;
+		SyncPlotVisual(plot);
 	}
 
 	private void HandleGrowth(double delta)
