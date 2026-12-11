@@ -500,12 +500,19 @@ public partial class Main : Node2D
 		{
 			PlayFacingAnimation(false);
 		}
+		// Capture the position BEFORE MoveAndSlide(): the player is a
+		// CharacterBody2D with no world StaticBody2D colliders, so
+		// MoveAndSlide integrates the full velocity*dt every frame and
+		// the solid-cell restore below must assign back to the
+		// pre-move position (capturing after the move would restore
+		// the position to itself — a no-op — and the player would
+		// tunnel through solid cells).
+		var beforeMove = _player.Position;
 		_player.MoveAndSlide();
 
 		// World bounds: clamp the player inside the walkable union so
 		// they can never walk off into the void.
 		var attempted = IsoGrid.WorldToGrid(_player.Position);
-		var beforeMove = _player.Position;
 		var clamped = ClampToWalkable(attempted);
 		var targetCell = new Vector2I(
 			Mathf.RoundToInt(clamped.X), Mathf.RoundToInt(clamped.Y));
