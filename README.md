@@ -83,6 +83,9 @@ the farm start to reflect the strange stuff you bring back.
   becomes Ready at once.
 - T — tame the highlighted wild critter, if you carry strange corn
   (consumes 1). One helper at a time.
+- N — build mode: 1–5 pick a building, left click places it, right click
+  or Esc cancels the tool (another Esc closes the mode); X picks the
+  demolish tool (half-cost refund). WASD still moves while building.
 - Space — act on the highlighted target (same as E).
 - Tab — menu (Bag / Craft / Quests / Help). C opens the Craft tab, H the
   Help tab, M the pause menu. Esc closes a panel or pauses; with nothing

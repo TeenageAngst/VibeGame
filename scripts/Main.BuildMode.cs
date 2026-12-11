@@ -4,11 +4,11 @@ using Godot;
 namespace VibeGame;
 
 // Farm-expansion build mode (task 6): the bottom-left palette, the
-// mouse-driven placement ghost, and the demolish tool. Not yet wired
-// into input dispatch — task 9 hooks OpenBuildMode / CloseBuildMode /
-// HandleBuildModeKey / HandleBuildModeMouse / UpdateBuildGhost into
-// Main.cs. Only the building-core APIs from Main.Buildings.cs are
-// consumed here.
+// mouse-driven placement ghost, and the demolish tool. Wired into input
+// dispatch by task 9: Main.cs routes mouse buttons to HandleBuildModeMouse
+// and keys to HandleBuildModeKey while _buildModeOpen, and calls
+// UpdateBuildGhost from _PhysicsProcess. Only the building-core APIs from
+// Main.Buildings.cs are consumed here.
 public partial class Main : Node2D
 {
 	private PanelContainer? _buildPalette;
@@ -45,7 +45,7 @@ public partial class Main : Node2D
 			if (!ResourceLoader.Exists(def.ScenePath) && _missingSceneReported.Add(kind))
 				GD.PushError($"Build mode: missing building scene for {def.Name}: {def.ScenePath}");
 		}
-		var demolish = new Button { Name = "Demolish", Text = "Demolish  (D)" };
+		var demolish = new Button { Name = "Demolish", Text = "Demolish  (X)" };
 		demolish.Pressed += SelectDemolish;
 		vbox.AddChild(demolish);
 		_buildStatus = MakeHudLabel("", 16);
@@ -298,7 +298,9 @@ public partial class Main : Node2D
 	}
 
 	// Step 4: keys. Esc clears the active tool, else closes the mode;
-	// N closes; 1..5 select a catalog entry; D picks demolish.
+	// N closes; 1..5 select a catalog entry; X picks demolish. (X, not
+	// D: D is the WASD-right movement key and the player can move
+	// while building — task 9 ruling.)
 	private void HandleBuildModeKey(Key key)
 	{
 		if (key == Key.Escape)
@@ -312,7 +314,7 @@ public partial class Main : Node2D
 		{
 			CloseBuildMode();
 		}
-		else if (key == Key.D)
+		else if (key == Key.X)
 		{
 			SelectDemolish();
 		}
