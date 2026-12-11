@@ -7,14 +7,16 @@ namespace VibeGame;
 /// that harvests ready plots. A tamed critter cannot be hit by swings.
 public partial class Main : Node2D
 {
-	// A wild critter: polygon blob, except the exotic one, which uses
-	// the cleaned strange-animal sprite. A tamed critter (feat/loop)
-	// is the farm's first helper: it walks to ready plots and
-	// harvests them, on a cooldown, instead of wandering.
+	// A wild critter: a pre-rendered isometric sprite (fox, reptile,
+	// centipede; the exotic starling keeps the strange-animal art).
+	// A tamed critter (feat/loop) is the farm's first helper: it
+	// walks to ready plots and harvests them, on a cooldown, instead
+	// of wandering.
 	private class Critter
 	{
 		public Node2D Node = null!;
 		public Node Visual = null!;
+		public Sprite2D Sprite = null!;
 		public string Name = "";
 		public Vector2 Home;
 		public Vector2 Target;
@@ -63,79 +65,45 @@ public partial class Main : Node2D
 
 	private void BuildCritters()
 	{
-		// Farm critter, as before: dark purple blob in the thicket.
-		AddCritter("thicket critter", 3, 0, 3, 40f, 100f,
-			new Color(0.25f, 0.1f, 0.4f), false);
-		// Forest critter: green, fast, fragile.
-		AddCritter("mossback", -9, 2, 2, 55f, 120f,
-			new Color(0.15f, 0.45f, 0.2f), false);
-		// Mines critter: grey, slow, tough.
-		AddCritter("pebbleback", 2, -9, 4, 30f, 120f,
-			new Color(0.45f, 0.45f, 0.5f), false);
-		// Exotic critter: the strange animal sprite, fast and tough.
-		AddCritter("starling", 2, 12, 5, 65f, 120f,
-			new Color(0.6f, 0.3f, 0.9f), true);
+		// Farm critter: the fox in the thicket.
+		AddCritter("thicket critter", 3, 0, 3, 40f, 100f, _texCritterFox);
+		// Forest critter: the green reptile, fast and fragile.
+		AddCritter("mossback", -9, 2, 2, 55f, 120f, _texCritterReptile);
+		// Mines critter: the centipede, slow and tough.
+		AddCritter("pebbleback", 2, -9, 4, 30f, 120f, _texCritterCentipede);
+		// Exotic critter: the strange animal, fast and tough.
+		AddCritter("starling", 2, 12, 5, 65f, 120f, _texAnimalStrange);
 	}
 
 	private void AddCritter(string name, int gx, int gy, int hp, float speed,
-		float wanderRadius, Color color, bool useSprite)
+		float wanderRadius, Texture2D texture, float scale = 1f)
 	{
 		var home = IsoGrid.GridToWorld(gx, gy) + new Vector2(40, 40);
 		var node = new Node2D { Name = $"Critter_{name}", Position = home };
-		Node visual;
-		if (useSprite)
+		// Soft ground shadow: the critter sprites have none baked in.
+		var shadow = new Polygon2D
 		{
-			// The cleaned animal sprite is 256x512 with feet at y=480;
-			// anchor its feet on the node position.
-			var sprite = new Sprite2D
-			{
-				Texture = _texAnimalStrange,
-				Centered = false,
-				Offset = new Vector2(-128, -480)
-			};
-			node.AddChild(sprite);
-			visual = sprite;
-		}
-		else
+			Color = new Color(0, 0, 0, 0.2f),
+			Polygon = ShadowEllipse(30f * scale, 13f * scale)
+		};
+		node.AddChild(shadow);
+		// One side-on idle frame, 256x512 with feet at y=480. Scaling
+		// keeps that foot point on the node origin, and FlipH turns
+		// the critter around as it walks.
+		var sprite = new Sprite2D
 		{
-			var body = new Polygon2D
-			{
-				Color = color,
-				Polygon = new Vector2[]
-				{
-					new Vector2(0, -22), new Vector2(12, -10), new Vector2(16, 4),
-					new Vector2(6, 16), new Vector2(-6, 16), new Vector2(-16, 4),
-					new Vector2(-12, -10)
-				}
-			};
-			// Two pale eyes so it reads as a creature, not a rock.
-			var eyeColor = new Color(0.85f, 0.6f, 1f);
-			var eyeL = new Polygon2D
-			{
-				Color = eyeColor,
-				Polygon = new Vector2[]
-				{
-					new Vector2(-8, -8), new Vector2(-4, -8), new Vector2(-4, -4), new Vector2(-8, -4)
-				}
-			};
-			var eyeR = new Polygon2D
-			{
-				Color = eyeColor,
-				Polygon = new Vector2[]
-				{
-					new Vector2(4, -8), new Vector2(8, -8), new Vector2(8, -4), new Vector2(4, -4)
-				}
-			};
-			node.AddChild(body);
-			node.AddChild(eyeL);
-			node.AddChild(eyeR);
-			visual = body;
-		}
+			Texture = texture,
+			Centered = false,
+			Offset = new Vector2(-128, -480),
+			Scale = new Vector2(scale, scale)
+		};
+		node.AddChild(sprite);
 		GetNode<Node2D>("World").AddChild(node);
 		_critters.Add(new Critter
 		{
 			Node = node,
-			Visual = visual,
+			Visual = sprite,
+			Sprite = sprite,
 			Name = name,
 			Home = home,
 			Target = home,
@@ -144,6 +112,28 @@ public partial class Main : Node2D
 			Speed = speed,
 			WanderRadius = wanderRadius
 		});
+	}
+
+	private static Vector2[] ShadowEllipse(float rx, float ry)
+	{
+		const int segments = 20;
+		var points = new Vector2[segments];
+		for (var i = 0; i < segments; i++)
+		{
+			var a = Mathf.Tau * i / segments;
+			points[i] = new Vector2(Mathf.Cos(a) * rx, Mathf.Sin(a) * ry);
+		}
+		return points;
+	}
+
+	// Move a critter and face it the way it is walking. The sprite art
+	// looks to the right, so a leftward step flips it.
+	private static void StepCritter(Critter critter, Vector2 direction, float speed, float delta)
+	{
+		var step = direction.Normalized() * speed * delta;
+		critter.Node.Position += step;
+		if (Mathf.Abs(step.X) > 0.01f)
+			critter.Sprite.FlipH = step.X < 0;
 	}
 
 	private void HandleCritters(double delta)
@@ -191,7 +181,7 @@ public partial class Main : Node2D
 			}
 			else
 			{
-				critter.Node.Position += toTarget.Normalized() * critter.Speed * (float)delta;
+				StepCritter(critter, toTarget, critter.Speed, (float)delta);
 			}
 		}
 	}
@@ -220,7 +210,7 @@ public partial class Main : Node2D
 			}
 			else
 			{
-				critter.Node.Position += toPlot.Normalized() * HelperSpeed * (float)delta;
+				StepCritter(critter, toPlot, HelperSpeed, (float)delta);
 			}
 			return;
 		}
@@ -232,7 +222,7 @@ public partial class Main : Node2D
 			critter.HarvestCooldown -= delta;
 			var toHome = critter.Home - critter.Node.Position;
 			if (toHome.Length() > 8f)
-				critter.Node.Position += toHome.Normalized() * critter.Speed * (float)delta;
+				StepCritter(critter, toHome, critter.Speed, (float)delta);
 			return;
 		}
 		Plot? best = null;

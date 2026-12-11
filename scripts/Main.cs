@@ -138,6 +138,13 @@ public partial class Main : Node2D
 	private int _bramQuest;
 
 	private CharacterBody2D _player = null!;
+	// The player is a static 8-direction isometric sprite (Grab3D
+	// farmer). _playerFacing indexes _texPlayer clockwise from east:
+	// 0 E, 1 SE, 2 S, 3 SW, 4 W, 5 NW, 6 N, 7 NE.
+	private Sprite2D _playerBody = null!;
+	private readonly Texture2D[] _texPlayer = new Texture2D[8];
+	private int _playerFacing = 2;
+	private float _walkPhase;
 	private Node2D _ground = null!;
 	private Sprite2D _homeSprite = null!;
 	private Label _titleLabel = null!;
@@ -209,12 +216,18 @@ public partial class Main : Node2D
 	private Texture2D _texVillager3 = null!;
 	private Texture2D _texExoticPlant = null!;
 	private Texture2D _texAnimalStrange = null!;
+	// Critters: one side-on idle frame each, cleaned to the same
+	// 256x512 / feet-at-480 contract as the villagers.
+	private Texture2D _texCritterFox = null!;
+	private Texture2D _texCritterReptile = null!;
+	private Texture2D _texCritterCentipede = null!;
 
 	private double _swingCooldown;
 
 	public override void _Ready()
 	{
 		_player = GetNode<CharacterBody2D>("World/Player");
+		_playerBody = GetNode<Sprite2D>("World/Player/Body");
 		_ground = GetNode<Node2D>("World/Ground");
 		_homeSprite = GetNode<Sprite2D>("World/Ground/Home");
 
@@ -325,6 +338,17 @@ public partial class Main : Node2D
 		_texExoticPlant = GD.Load<Texture2D>("res://art/_generated/clean/exotic-plant.png");
 		_texAnimalStrange = GD.Load<Texture2D>("res://art/_generated/clean/animal-strange.png");
 
+		// The player's eight isometric facings (Grab3D farmer). Same
+		// 256x512 frame contract, so a later art swap is file-only.
+		var playerDirs = new[] { "e", "se", "s", "sw", "w", "nw", "n", "ne" };
+		for (var i = 0; i < playerDirs.Length; i++)
+			_texPlayer[i] = GD.Load<Texture2D>($"res://art/_generated/clean/farmer-{playerDirs[i]}.png");
+		_playerBody.Texture = _texPlayer[_playerFacing];
+
+		_texCritterFox = GD.Load<Texture2D>("res://art/_generated/clean/critter-fox.png");
+		_texCritterReptile = GD.Load<Texture2D>("res://art/_generated/clean/critter-reptile.png");
+		_texCritterCentipede = GD.Load<Texture2D>("res://art/_generated/clean/critter-centipede.png");
+
 		BuildGround();
 		BuildFences();
 		BuildGate();
@@ -355,7 +379,7 @@ public partial class Main : Node2D
 			return;
 		}
 
-		HandleMove();
+		HandleMove(delta);
 		HandleGrowth(delta);
 		HandleCritters(delta);
 		HandleNpcs(delta);
@@ -446,7 +470,7 @@ public partial class Main : Node2D
 		if (code == Key.Space) TrySwing();
 	}
 
-	private void HandleMove()
+	private void HandleMove(double delta)
 	{
 		// Full-screen menus and the shop block movement; dialogue
 		// deliberately does not — walking away is how a chat ends
@@ -454,6 +478,7 @@ public partial class Main : Node2D
 		if (WorldFrozen || _shopOpen)
 		{
 			_player.Velocity = Vector2.Zero;
+			_playerBody.Position = Vector2.Zero;
 			return;
 		}
 
@@ -467,6 +492,26 @@ public partial class Main : Node2D
 		}
 
 		_player.Velocity = dir == Vector2.Zero ? Vector2.Zero : dir.Normalized() * Speed;
+		if (dir != Vector2.Zero)
+		{
+			// Closest of the eight sprite facings (0 = east,
+			// clockwise) to the movement vector.
+			var facing = Mathf.RoundToInt(Mathf.Atan2(dir.Y, dir.X) / (Mathf.Pi / 4f));
+			facing = ((facing % 8) + 8) % 8;
+			if (facing != _playerFacing)
+			{
+				_playerFacing = facing;
+				_playerBody.Texture = _texPlayer[facing];
+			}
+			// A 2 px bob keeps the static frame feeling alive.
+			_walkPhase += (float)delta * 14f;
+			_playerBody.Position = new Vector2(0, Mathf.Sin(_walkPhase) * 2f);
+		}
+		else
+		{
+			_walkPhase = 0;
+			_playerBody.Position = Vector2.Zero;
+		}
 		_player.MoveAndSlide();
 
 		// World bounds: clamp the player inside the walkable union so
