@@ -352,6 +352,7 @@ public partial class Main : Node2D
 		BuildGatherNodes();
 		BuildDecor();
 		BuildSwingArc();
+		BuildTargetHighlight();
 		SyncAllPlots();
 		Flash("Forest lies west, mines north — and something stirs to the south.");
 		ApplyInfluenceVisuals();
@@ -367,6 +368,7 @@ public partial class Main : Node2D
 		// stay frozen together, so resuming cannot leave one behind.
 		if (WorldFrozen)
 		{
+			if (_targetMarker != null) _targetMarker.Visible = false;
 			UpdateMessageFeed(delta);
 			return;
 		}
@@ -374,6 +376,7 @@ public partial class Main : Node2D
 		HandleMove(delta);
 		HandleGrowth(delta);
 		UpdateTarget();
+		UpdateHighlight(delta);
 		HandleCritters(delta);
 		HandleNpcs(delta);
 		HandleGatherRespawn(delta);
@@ -439,6 +442,7 @@ public partial class Main : Node2D
 		if (code == Key.M) { OpenPauseMenu(); return; }
 		if (code == Key.C) { OpenTabMenu(MenuTab.Craft); return; }
 		if (code == Key.H) { OpenTabMenu(MenuTab.Help); return; }
+		if (code == Key.V) { ToggleHighlight(); return; }
 
 		// E acts on the highlighted target; Space is an alias. Shift
 		// prefers strange corn when planting.
