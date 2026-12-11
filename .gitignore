@@ -24,3 +24,6 @@ Thumbs.db
 
 # Brainstorming tool artifacts
 .superpowers/
+
+# Local git artifacts
+*.bundle

@@ -1,11 +1,18 @@
-﻿using Godot;
+using System.Collections.Generic;
+using Godot;
 
 namespace VibeGame;
 
 /// <summary>
-/// Minimal isometric farm skeleton: move around, plant/harvest one plot,
-/// manage a basic energy bar. Intentionally simple so the feel can be
-/// playtested and iterated on (DDT) before systems are expanded.
+/// Isometric farm skeleton — core orchestrator (refactor/split-main).
+/// Owns ALL game state (inventory, energy, gold, Influence, tuning
+/// constants) plus the frame loop, input dispatch, movement and the
+/// economy actions. The systems live in sibling partial-class files
+/// (Main.Plots / .Critters / .Npcs / .Shop / .Crafting / .Gathering /
+/// .World / .Ui); the pure helpers live in IsoGrid.cs and
+/// Influence.cs. Behaviour is unchanged from fork master 65c87d1 —
+/// this file was split mechanically, not rewritten.
+/// Intentionally simple so the feel can be playtested and iterated on (DDT).
 /// </summary>
 public partial class Main : Node2D
 {
@@ -13,129 +20,454 @@ public partial class Main : Node2D
 	private const int MaxEnergy = 100;
 	private const int PlantEnergyCost = 5;
 	private const int HarvestEnergyCost = 5;
+	private const int GatherEnergyCost = 5;
 	private const double GrowSeconds = 5.0; // placeholder; tune after playtesting
 
-	// Isometric grid sizing for Kenney 256x512 tiles (diamond is 256x128).
-	private const int TileW = 256;
-	private const int TileH = 128;
+	// Economy tuning (first slice; tune after playtesting).
+	private const int StartGold = 10;
+	private const int SellCornGold = 8;
+	private const int SellExoticGold = 24;
+	private const int BuyCornGold = 10;
 
-	private enum PlotState { Empty, Growing, Ready }
+	// Critter tuning.
+	private const float CritterWanderRadius = 100f;
+	private const double CritterRespawnSeconds = 20.0;
+	private const float SwingRange = 165f;
+	private const double SwingCooldownSeconds = 0.4;
+	private const double SwingArcSeconds = 0.25;
 
-	private PlotState _plot = PlotState.Empty;
-	private double _growthTimer;
+	// Reach tuning (fix/feel): every "am I close enough to touch
+	// it" check shares one radius, 165px — plots, gather nodes,
+	// fertilising and taming. It was 140px, which felt tight:
+	// targets that looked in range read as out of range, and the
+	// swing (120px) whiffed constantly. Plots are 143px apart, so
+	// a 165px radius reaches a neighbouring plot from a plot
+	// centre — but targeting scores by distance and facing (see
+	// Main.Targeting.cs), so the plot you face and stand near wins,
+	// and stickiness stops the pick flickering between two plots.
+	// Talk range stays its own 150px: an NPC within 150px is a
+	// normal tier-1 candidate, scored alongside plots and nodes.
+
+	// Gather tuning.
+	private const double GatherRespawnSeconds = 20.0;
+
+	// Shared touch radius (fix/feel) — see the reach-tuning comment
+	// above: plots, gather nodes, fertilising and taming all use it.
+	private const float InteractRange = 165f;
+
+	// Crafting tuning (feat/loop). Five recipes, all from resources
+	// the player already gathers; crafted in the workbench panel (C).
+	// 1: hearty meal — 1 corn + 2 berries, eaten with F for +60 energy
+	//    (raw corn is +25). 2: strange fertiliser — 1 strange corn +
+	//    1 ore, used with G near a growing plot: ready at once.
+	// 3: sturdy hoe — 2 ore + 3 wood, one-time, every harvest +1.
+	// 4 (feat/tier2): starlight preserves — 1 strange corn + 2
+	//    berries, eaten with F for a FULL energy restore. Locked
+	//    until Influence tier 2 (50); F eats preserves before meals.
+	// 5 (fix/feel): stone mill — 2 stone + 2 wood, one-time; corn
+	//    sells for +2g forever. This is stone's use: before the mill
+	//    stone was sell-only (3g), the one gathered resource with no
+	//    recipe. The mill is a grindstone, so it pays on corn, not on
+	//    strange corn — milling the strange stuff feels wrong.
+	private const int MealEnergy = 60;
+	private const int HoeBonusYield = 1;
+
+	// Automation tuning (feat/loop): tame a critter with T while
+	// carrying a strange corn. One helper at a time; it walks to the
+	// nearest ready plot and harvests it, at most once per 10s.
+	// Tame reach is InteractRange, like every other touch check.
+	private const double HelperHarvestCooldownSeconds = 10.0;
+	private const float HelperSpeed = 120f;
+
+	private readonly List<Plot> _plots = new();
+	private readonly List<GroundTile> _groundTiles = new();
+	private readonly HashSet<Vector2I> _groundCells = new();
+	private readonly Dictionary<Vector2I, int> _cellArea = new();
+	private readonly HashSet<Vector2I> _pathCells = new();
+	private readonly List<Critter> _critters = new();
+	private readonly List<GatherNode> _gatherNodes = new();
+	private readonly List<Npc> _npcs = new();
+	private readonly List<Sprite2D> _gateSprites = new();
+	private double _gateFlashTimer;
+
+	// NPC talk/shop tuning (feat/npcs).
+	private const float TalkRange = 150f;
+	private const float DialogueCloseRange = 220f;
+	private const int ShopStrangeCornGold = 30;
+	private const int ShopSellWoodGold = 3;
+	private const int ShopSellBerriesGold = 2;
+	private const int ShopSellStoneGold = 3;
+	private const int ShopSellOreGold = 6;
+
+	private Npc? _talkingNpc;
+	private bool _shopOpen;
 
 	private int _energy = MaxEnergy;
-	private int _corn;
-	private int _seeds = 1;
+	private int _corn = 1;
+	private int _exoticCorn;
+	private int _gold = StartGold;
+	private int _influence;
+	private int _influenceTier;
+	private int _wood;
+	private int _berries;
+	private int _stone;
+	private int _ore;
+	// Crafting stock (feat/loop): hearty meals and strange fertiliser
+	// are consumables; the sturdy hoe is a one-time permanent tool.
+	// Starlight preserves (feat/tier2) are consumables too — F eats
+	// them before meals, for a full energy restore.
+	private int _meals;
+	private int _fertiliser;
+	private int _preserves;
+	private bool _hasSturdyHoe;
+	private bool _hasStoneMill; // fix/feel: stone mill, corn sells +2g
+	// Quest state (feat/villagers): one simple quest per villager —
+	// 0 not offered, 1 offered (active), 2 done. Mabel wants 3 corn
+	// (reward 30g — the shop food price, 10g each, so delivering
+	// beats selling at 8g); Pip wants 2 berries (reward 1 strange
+	// corn); Bram wants the first strange corn sold (reward +10g
+	// bonus on that sale). No friendship meter, no quest-log UI —
+	// offers and completions ride on dialogue, the shop panel, and
+	// Flash messages; the done state is how each NPC "remembers".
+	private int _mabelQuest;
+	private int _pipQuest;
+	private int _bramQuest;
 
 	private CharacterBody2D _player = null!;
-	private Sprite2D _plotSprite = null!;
-	private Sprite2D _cropSprite = null!;
+	// The player is an animated 8-direction isometric sprite (Grab3D
+	// Porcelain Android). _playerFacing indexes Grab3dCharacter.FacingNames
+	// clockwise from east: 0 E, 1 SE, 2 S, 3 SW, 4 W, 5 NW, 6 N, 7 NE.
+	private AnimatedSprite2D _playerBody = null!;
+	private int _playerFacing = 2;
 	private Node2D _ground = null!;
+	private Sprite2D _homeSprite = null!;
+	private Label _titleLabel = null!;
 	private Label _energyLabel = null!;
+	private Label _areaLabel = null!;
+	private Label _influenceLabel = null!;
+	private ProgressBar _influenceBar = null!;
 	private Label _statusLabel = null!;
-	private string _lastMessage = "";
+	private Label _swingLabel = null!;
+	// The fading message feed (one spot, top-right under the status
+	// bar) and the tiny bottom-right menu affordance — the only
+	// permanent instructional text on screen.
+	private VBoxContainer _feedBox = null!;
+	private readonly List<FeedEntry> _feedEntries = new();
+	private Label _helpAffordance = null!;
+	// Subtitle line and bag lines for the shop panel. The crafting
+	// and help panels are gone: their content is a tab in the menu.
+	private Label _shopSubtitle = null!;
+	private Label _shopResources = null!;
+	private Label _dialogueHint = null!;
+	private PanelContainer _dialoguePanel = null!;
+	private Label _dialogueName = null!;
+	private Label _dialogueText = null!;
+	private PanelContainer _shopPanel = null!;
+	private Label _shopTitle = null!;
+	private Label _shopItems = null!;
+	private Label _shopGold = null!;
+	private Label _shopMessage = null!;
+
+	// One entry in the fading message feed: its label plus the
+	// seconds left before it fades out (fix/ui-pass).
+	private class FeedEntry
+	{
+		public Label Label = null!;
+		public double Ttl;
+	}
+
+	private Polygon2D? _swingArc;
+	private double _swingArcTimer;
 
 	private Texture2D _texDirt = null!;
 	private Texture2D _texFarmland = null!;
 	private Texture2D _texYoung = null!;
 	private Texture2D _texGrown = null!;
+	private Texture2D _texYoungDouble = null!;
+	private Texture2D _texGrownDouble = null!;
+	private Texture2D _texFence = null!;
+	private Texture2D _texFenceLowN = null!;
+	private Texture2D _texFenceLowW = null!;
+	private Texture2D _texFenceHighS = null!;
+	private Texture2D _texPlanks = null!;
+	private Texture2D _texHay = null!;
+	private Texture2D _texHayBales = null!;
+	private Texture2D _texSack = null!;
+	private Texture2D _texCrate = null!;
+	private Texture2D _texLadder = null!;
+	private Texture2D _texGateClosed = null!;
+	private Texture2D _texGateOpen = null!;
+
+	// Placeholder art (art/pass slice): cleaned AI-generated sprites in
+	// art/_generated/clean/. The biome grounds are now real biome
+	// floors; the exotic plant is a gatherable; the strange animal is
+	// the exotic critter. The villagers got their roles in feat/npcs:
+	// Mabel, Bram (trader) and Pip — see BuildNpcs().
+	private Texture2D _texGroundForest = null!;
+	private Texture2D _texGroundMine = null!;
+	private Texture2D _texGroundExotic = null!;
+	private Texture2D _texVillager1 = null!;
+	private Texture2D _texVillager2 = null!;
+	private Texture2D _texVillager3 = null!;
+	private Texture2D _texExoticPlant = null!;
+	private Texture2D _texAnimalStrange = null!;
+	// Critters: one side-on idle frame each, cleaned to the same
+	// 256x512 / feet-at-480 contract as the villagers.
+	private Texture2D _texCritterFox = null!;
+	private Texture2D _texCritterReptile = null!;
+	private Texture2D _texCritterCentipede = null!;
+
+	private double _swingCooldown;
 
 	public override void _Ready()
 	{
 		_player = GetNode<CharacterBody2D>("World/Player");
-		_plotSprite = GetNode<Sprite2D>("World/Plot");
-		_cropSprite = GetNode<Sprite2D>("World/Plot/Crop");
+		_playerBody = GetNode<AnimatedSprite2D>("World/Player/Body");
+		_playerBody.SpriteFrames = Grab3dCharacter.Build("android");
+		_playerBody.Play($"idle_{Grab3dCharacter.FacingNames[_playerFacing]}");
 		_ground = GetNode<Node2D>("World/Ground");
-		_energyLabel = GetNode<Label>("UI/HUD/Panel/VBox/Energy");
-		_statusLabel = GetNode<Label>("UI/HUD/Panel/VBox/Status");
+		_homeSprite = GetNode<Sprite2D>("World/Ground/Home");
+
+		BuildDialoguePanel();
+		BuildShopPanel();
+		BuildMessageFeed();
+		BuildHelpAffordance();
+		BuildMenuUi();
+
+		// fix/ui-pass: one consolidated status bar. The scene HUD
+		// (a MarginContainer with a VBox of Title / Energy /
+		// Status / Hint) is rebuilt in code so the scene file
+		// stays untouched. Two rows now: Row A = title, area,
+		// Influence (label + bar); Row B = energy, gold + plot
+		// counts, swing. Resources / consumables / helper moved
+		// into the menu's Bag tab, so the bar stays short and the
+		// permanent hint line is just the bottom-right affordance.
+		var hud = GetNode<MarginContainer>("UI/HUD");
+		hud.SetAnchorsPreset(Control.LayoutPreset.TopWide);
+		hud.OffsetLeft = 16;
+		hud.OffsetTop = 16;
+		hud.OffsetRight = -16;
+		hud.OffsetBottom = 118;
+		var vbox = GetNode<VBoxContainer>("UI/HUD/Panel/VBox");
+		foreach (var child in vbox.GetChildren())
+		{
+			vbox.RemoveChild(child);
+			child.QueueFree();
+		}
+
+		var rowA = new HBoxContainer();
+		rowA.AddThemeConstantOverride("separation", 16);
+		_titleLabel = MakeHudLabel("Sunny Acres", 22, new Color(1f, 0.9f, 0.55f));
+		_areaLabel = MakeHudLabel("", 20);
+		var spacer = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		_influenceLabel = MakeHudLabel("", 20);
+		_influenceBar = new ProgressBar
+		{
+			Name = "InfluenceBar",
+			MinValue = 0,
+			MaxValue = Influence.Max,
+			Value = 0,
+			ShowPercentage = false,
+			CustomMinimumSize = new Vector2(180, 18)
+		};
+		rowA.AddChild(_titleLabel);
+		rowA.AddChild(_areaLabel);
+		rowA.AddChild(spacer);
+		rowA.AddChild(_influenceLabel);
+		rowA.AddChild(_influenceBar);
+		vbox.AddChild(rowA);
+
+		var rowB = new HBoxContainer();
+		rowB.AddThemeConstantOverride("separation", 28);
+		_energyLabel = MakeHudLabel("", 20);
+		_statusLabel = MakeHudLabel("", 20);
+		var swingSpacer = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		_swingLabel = MakeHudLabel("", 20);
+		rowB.AddChild(_energyLabel);
+		rowB.AddChild(_statusLabel);
+		rowB.AddChild(swingSpacer);
+		rowB.AddChild(_swingLabel);
+		vbox.AddChild(rowB);
+
+		// Style the bar so the track reads on the dark panel and the
+		// fill reads as Influence (violet, matching the exotic tint).
+		var barBg = new StyleBoxFlat
+		{
+			BgColor = new Color(0.13f, 0.11f, 0.16f),
+			BorderColor = new Color(0.62f, 0.56f, 0.72f)
+		};
+		barBg.SetBorderWidthAll(1);
+		barBg.SetCornerRadiusAll(3);
+		barBg.SetContentMarginAll(2);
+		var barFill = new StyleBoxFlat { BgColor = new Color(0.72f, 0.45f, 0.95f) };
+		barFill.SetCornerRadiusAll(3);
+		_influenceBar.AddThemeStyleboxOverride("background", barBg);
+		_influenceBar.AddThemeStyleboxOverride("fill", barFill);
+
+		// Off-farm background reads as dark grass, never grey void.
+		RenderingServer.SetDefaultClearColor(new Color(0.10f, 0.17f, 0.10f));
 
 		_texDirt = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/dirt_E.png");
 		_texFarmland = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/dirtFarmland_E.png");
 		_texYoung = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornYoung_E.png");
 		_texGrown = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/corn_E.png");
+		_texYoungDouble = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornYoungDouble_E.png");
+		_texGrownDouble = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornDouble_E.png");
+		_texFence = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceHigh_E.png");
+		_texFenceLowN = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceLow_N.png");
+		_texFenceLowW = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceLow_W.png");
+		_texFenceHighS = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceHigh_S.png");
+		_texPlanks = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/planks_E.png");
+		_texHay = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/hay_E.png");
+		_texHayBales = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/hayBales_E.png");
+		_texSack = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/sack_E.png");
+		_texCrate = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/sacksCrate_E.png");
+		_texLadder = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/ladderStand_E.png");
+		_texGateClosed = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWallGateClosed_S.png");
+		_texGateOpen = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWallGateOpen_S.png");
+
+		// art/pass: cleaned generated placeholders (see NOTES.md).
+		_texGroundForest = GD.Load<Texture2D>("res://art/_generated/clean/ground-forest.png");
+		_texGroundMine = GD.Load<Texture2D>("res://art/_generated/clean/ground-mine.png");
+		_texGroundExotic = GD.Load<Texture2D>("res://art/_generated/clean/ground-exotic.png");
+		_texVillager1 = GD.Load<Texture2D>("res://art/_generated/clean/villager-1.png");
+		_texVillager2 = GD.Load<Texture2D>("res://art/_generated/clean/villager-2.png");
+		_texVillager3 = GD.Load<Texture2D>("res://art/_generated/clean/villager-3.png");
+		_texExoticPlant = GD.Load<Texture2D>("res://art/_generated/clean/exotic-plant.png");
+		_texAnimalStrange = GD.Load<Texture2D>("res://art/_generated/clean/animal-strange.png");
+
+		// The player's sprite is built from the Grab3D 2x sheets in
+		// Grab3dCharacter.Build, so an art swap is a slug change.
+		_texCritterFox = GD.Load<Texture2D>("res://art/_generated/clean/critter-fox.png");
+		_texCritterReptile = GD.Load<Texture2D>("res://art/_generated/clean/critter-reptile.png");
+		_texCritterCentipede = GD.Load<Texture2D>("res://art/_generated/clean/critter-centipede.png");
 
 		BuildGround();
-		SyncPlotVisual();
+		BuildFences();
+		BuildGate();
+		BuildPlots();
+		BuildThicket();
+		BuildArtShowcase();
+		BuildNpcs();
+		BuildCritters();
+		BuildGatherNodes();
+		BuildDecor();
+		BuildSwingArc();
+		BuildTargetHighlight();
+		SyncAllPlots();
+		Flash("Forest lies west, mines north — and something stirs to the south.");
+		ApplyInfluenceVisuals();
 		UpdateUi();
+		ApplyBootState();
 	}
 
 	public override void _PhysicsProcess(double delta)
 	{
-		HandleMove();
+		// Full-screen menu modes freeze the world explicitly — no
+		// GetTree().Paused. Only the feed keeps fading so it is
+		// current when the menu closes; swing cooldown and swing arc
+		// stay frozen together, so resuming cannot leave one behind.
+		if (WorldFrozen)
+		{
+			if (_targetMarker != null) _targetMarker.Visible = false;
+			UpdateMessageFeed(delta);
+			return;
+		}
+
+		HandleMove(delta);
 		HandleGrowth(delta);
+		UpdateTarget();
+		UpdateHighlight(delta);
+		HandleCritters(delta);
+		HandleNpcs(delta);
+		HandleGatherRespawn(delta);
+		if (_swingCooldown > 0) _swingCooldown -= delta;
+		if (_gateFlashTimer > 0) _gateFlashTimer -= delta;
+		UpdateMessageFeed(delta);
+		if (_swingArcTimer > 0)
+		{
+			_swingArcTimer -= delta;
+			if (_swingArcTimer <= 0 && _swingArc != null)
+				_swingArc.Visible = false;
+		}
 		UpdateUi();
 	}
 
 	public override void _UnhandledInput(InputEvent @event)
 	{
 		if (@event is not InputEventKey key || !key.Pressed || key.Echo) return;
-		if (!IsNearPlot()) return;
+		var code = key.Keycode;
 
-		if (key.Keycode == Key.E) TryPlantOrHarvest();
-		if (key.Keycode == Key.R) TryEat();
-	}
-
-	private void BuildGround()
-	{
-		// Small 4x4 isometric farm patch. The plot sits at grid (1,1).
-		for (var gy = 0; gy < 4; gy++)
+		// Menu modes own every key first (start / pause / tabs /
+		// slot picker / confirm). They never fall through to the
+		// farm while open.
+		if (_uiMode != UiMode.Playing)
 		{
-			for (var gx = 0; gx < 4; gx++)
-			{
-				// Skip (1,1) - that's the plot tile (placed in scene).
-				if (gx == 1 && gy == 1) continue;
-				var tile = new Sprite2D
-				{
-					Texture = _texDirt,
-					Position = GridToWorld(gx, gy),
-					Centered = false,
-					Offset = TileOffset()
-				};
-				_ground.AddChild(tile);
-			}
+			HandleMenuKey(code);
+			return;
 		}
 
-		// Position plot and a couple of decorations on the grid.
-		_plotSprite.Position = GridToWorld(1, 1);
-		_plotSprite.Texture = _texFarmland;
-		_plotSprite.Centered = false;
-		_plotSprite.Offset = TileOffset();
+		// Then the in-world panels: shop and dialogue. These do not
+		// freeze the world; Esc closes them instead of quitting.
+		if (code == Key.Escape)
+		{
+			if (_shopOpen) { CloseShop(); return; }
+			if (_talkingNpc != null) { CloseDialogue(); return; }
+			GetTree().Quit();
+			return;
+		}
 
-		_cropSprite.Texture = _texYoung;
-		_cropSprite.Centered = false;
-		_cropSprite.Offset = TileOffset();
-		_cropSprite.Position = Vector2.Zero;
+		// While the shop is open it owns every key: number keys buy,
+		// S sells, Esc closes. Q/B/R/E/Space must not fire their farm
+		// actions until the shop is closed (and movement is blocked
+		// in HandleMove for the same reason).
+		if (_shopOpen)
+		{
+			if (code == Key.Key1) ShopBuy(1);
+			else if (code == Key.Key2) ShopBuy(2);
+			else if (code == Key.S) ShopSell();
+			return;
+		}
 
-		// Nudge decor relative to grid for a bit of life.
-		var sack = GetNode<Sprite2D>("World/DecorSack");
-		sack.Position = GridToWorld(0, 0) + new Vector2(30, -10);
-		sack.Centered = false;
-		sack.Offset = TileOffset();
+		// While a dialogue is open, E advances it and everything else
+		// farm-related waits (movement still works; walking away
+		// closes the chat, see HandleNpcs).
+		if (_talkingNpc != null)
+		{
+			if (code == Key.E) AdvanceDialogue();
+			return;
+		}
 
-		var hay = GetNode<Sprite2D>("World/DecorHay");
-		hay.Position = GridToWorld(3, 2) + new Vector2(10, -10);
-		hay.Centered = false;
-		hay.Offset = TileOffset();
+		// Menu entry points from the farm.
+		if (code == Key.Tab) { OpenTabMenu(_menuTab); return; }
+		if (code == Key.M) { OpenPauseMenu(); return; }
+		if (code == Key.C) { OpenTabMenu(MenuTab.Craft); return; }
+		if (code == Key.H) { OpenTabMenu(MenuTab.Help); return; }
+		if (code == Key.V) { ToggleHighlight(); return; }
 
-		// Start player near the plot.
-		_player.Position = GridToWorld(2, 2);
+		// E acts on the highlighted target; Space is an alias. Shift
+		// prefers strange corn when planting.
+		if (code == Key.E) ActOnTarget(key.ShiftPressed);
+		if (code == Key.R) TryEat();
+		if (code == Key.Q) TrySell();
+		if (code == Key.B) TryBuyCorn();
+		if (code == Key.F) TryEatMeal();
+		if (code == Key.G) TryFertilise();
+		if (code == Key.T) TryTame();
+		if (code == Key.Space) ActOnTarget(key.ShiftPressed);
 	}
 
-	private static Vector2 GridToWorld(int gx, int gy)
+	private void HandleMove(double delta)
 	{
-		// Standard 2:1 isometric projection.
-		var x = (gx - gy) * (TileW / 2);
-		var y = (gx + gy) * (TileH / 2);
-		return new Vector2(x, y);
-	}
+		// Full-screen menus and the shop block movement; dialogue
+		// deliberately does not — walking away is how a chat ends
+		// (HandleNpcs closes it past DialogueCloseRange).
+		if (WorldFrozen || _shopOpen)
+		{
+			_player.Velocity = Vector2.Zero;
+			return;
+		}
 
-	// Offset places the tile's ground-diamond center at the node position.
-	// For a 256x512 Kenney tile, the diamond center sits around y=384 from image top.
-	private static Vector2 TileOffset() => new(-128, -384);
-
-	private void HandleMove()
-	{
 		var dir = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
 		// WASD fallback in case ui_* actions aren't mapped as expected.
 		if (dir == Vector2.Zero)
@@ -146,54 +478,165 @@ public partial class Main : Node2D
 		}
 
 		_player.Velocity = dir == Vector2.Zero ? Vector2.Zero : dir.Normalized() * Speed;
+		if (dir != Vector2.Zero)
+		{
+			// Closest of the eight sprite facings (0 = east,
+			// clockwise) to the movement vector.
+			var facing = Mathf.RoundToInt(Mathf.Atan2(dir.Y, dir.X) / (Mathf.Pi / 4f));
+			facing = ((facing % 8) + 8) % 8;
+			_playerFacing = facing;
+			PlayFacingAnimation(true);
+		}
+		else
+		{
+			PlayFacingAnimation(false);
+		}
 		_player.MoveAndSlide();
-	}
 
-	private void HandleGrowth(double delta)
-	{
-		if (_plot != PlotState.Growing) return;
-		_growthTimer -= delta;
-		if (_growthTimer <= 0)
+		// World bounds: clamp the player inside the walkable union so
+		// they can never walk off into the void.
+		var attempted = IsoGrid.WorldToGrid(_player.Position);
+		var clamped = ClampToWalkable(attempted);
+		_player.Position = IsoGrid.GridToWorld(clamped.X, clamped.Y);
+
+		// Pushing on the locked exotic gate: say why, throttled so it
+		// does not spam the status line every frame.
+		if (!ExoticGateOpen() && _gateFlashTimer <= 0
+			&& attempted.Y > 6.5f && attempted.X >= 0.5f && attempted.X <= 2.5f
+			&& dir.Y > 0)
 		{
-			_plot = PlotState.Ready;
-			SyncPlotVisual();
-			Flash("Corn is ready! Press E to harvest.");
+			Flash("A strange stillness bars the way south. The farm must change first (Influence 25).");
+			_gateFlashTimer = 3.0;
 		}
 	}
 
-	private void TryPlantOrHarvest()
+	private void PlayFacingAnimation(bool moving)
 	{
-		switch (_plot)
-		{
-			case PlotState.Empty:
-				if (_seeds <= 0) { Flash("No seeds."); return; }
-				if (!SpendEnergy(PlantEnergyCost)) return;
-				_seeds--;
-				_plot = PlotState.Growing;
-				_growthTimer = GrowSeconds;
-				SyncPlotVisual();
-				Flash("Planted a corn seed.");
-				break;
-			case PlotState.Ready:
-				if (!SpendEnergy(HarvestEnergyCost)) return;
-				_plot = PlotState.Empty;
-				_corn++;
-				SyncPlotVisual();
-				Flash("Harvested corn.");
-				break;
-			case PlotState.Growing:
-				Flash("It's still growing...");
-				break;
-		}
+		var name = (moving ? "walk_" : "idle_")
+			+ Grab3dCharacter.FacingNames[_playerFacing];
+		if (_playerBody.Animation.ToString() != name)
+			_playerBody.Play(name);
 	}
 
 	private void TryEat()
 	{
 		if (_corn <= 0) { Flash("No corn to eat."); return; }
 		_corn--;
-		_seeds++; // "using it yields seeds"
 		_energy = Mathf.Min(MaxEnergy, _energy + 25);
-		Flash("Ate corn (+energy, +1 seed).");
+		Flash("Ate corn (+25 energy).");
+	}
+
+	// fix/feel: the stone mill grinds corn into flour, so ordinary
+	// corn sells for +2g. Strange corn is never milled. Shared by
+	// the Q sell and the shop's S sell so both paths pay the same.
+	private int CornSellPrice() => SellCornGold + (_hasStoneMill ? 2 : 0);
+
+	// Shared "sell one best item" rule for the Q key and the shop's S
+	// sell. Priority is normal corn, then strange corn, then — only
+	// when includeGathered is set (the shop) — wood, berries, stone,
+	// ore. Decrements the item, pays the player, and reports what sold
+	// so each caller can keep its own wording.
+	private bool TrySellOne(bool includeGathered, out string what, out int price, out bool bramBonus)
+	{
+		what = "";
+		price = 0;
+		bramBonus = false;
+
+		if (_corn > 0)
+		{
+			_corn--;
+			what = "corn";
+			price = CornSellPrice();
+		}
+		else if (_exoticCorn > 0)
+		{
+			_exoticCorn--;
+			// feat/villagers: Bram's quest pays +10g on the first
+			// strange-corn sale after he asks for one.
+			var bonus = ClaimBramStrangeCornBonus();
+			what = "strange corn";
+			price = SellExoticGold + bonus;
+			bramBonus = bonus > 0;
+		}
+		else if (includeGathered && _wood > 0) { _wood--; what = "wood"; price = ShopSellWoodGold; }
+		else if (includeGathered && _berries > 0) { _berries--; what = "berries"; price = ShopSellBerriesGold; }
+		else if (includeGathered && _stone > 0) { _stone--; what = "stone"; price = ShopSellStoneGold; }
+		else if (includeGathered && _ore > 0) { _ore--; what = "ore"; price = ShopSellOreGold; }
+		else
+		{
+			return false;
+		}
+
+		_gold += price;
+		return true;
+	}
+
+	private void TrySell()
+	{
+		// Normal corn sells first; exotic corn only sells once the
+		// ordinary stock is gone, so you don't sell it by accident.
+		// Gatherables are shop-only, so the Q key never sells them.
+		if (!TrySellOne(includeGathered: false, out var what, out var price, out var bramBonus))
+		{
+			Flash("Nothing to sell.");
+			return;
+		}
+
+		if (what == "corn")
+			Flash($"Sold corn for {price}g.");
+		else
+			Flash(bramBonus
+				? $"Sold strange corn for {price}g — Bram's bonus for the first of the season."
+				: $"Sold strange corn for {SellExoticGold}g. The buyer does not ask questions.");
+	}
+
+	private void TryBuyCorn()
+	{
+		if (_gold < BuyCornGold)
+		{
+			Flash($"Not enough gold. Corn costs {BuyCornGold}g.");
+			return;
+		}
+		_gold -= BuyCornGold;
+		_corn++;
+		Flash("Bought corn.");
+	}
+
+	// feat/villagers: Bram's quest — sell him the first strange corn
+	// after he asks for one, and he pays +10g over the going rate.
+	// This *claims* the bonus: it flips the quest to done and prints,
+	// so any positive return means this sale fired it. Both sale paths
+	// (Q and the shop's S) call it via TrySellOne, so either one
+	// completes it; flipping the quest is also how Bram "remembers"
+	// the sale afterwards (see ShopItemsText).
+	private int ClaimBramStrangeCornBonus()
+	{
+		if (_bramQuest != 1) return 0;
+		_bramQuest = 2;
+		GD.Print("[quest] Bram's quest done: first strange corn sold (+10g bonus).");
+		return 10;
+	}
+
+	private void AddInfluence(int amount)
+	{
+		var oldTier = _influenceTier;
+		_influence = Mathf.Min(Influence.Max, _influence + amount);
+		_influenceTier = Influence.Tier(_influence);
+		ApplyInfluenceVisuals();
+		if (_influenceTier > oldTier)
+		{
+			// Reaching tier 1 opens the exotic gate — that is the
+			// actionable news, so it wins over the tier flavour line.
+			// Reaching tier 2 unlocks the starlight-preserves recipe
+			// (feat/tier2) — same treatment: the unlock is the news,
+			// the flavour line rides along with it.
+			if (_influenceTier == Influence.GateTier)
+				Flash("The way south stands open now — the exotic grove awaits.");
+			else if (_influenceTier == Influence.PreservesTier)
+				Flash($"{Influence.TierMessage(_influenceTier)} New recipe: starlight preserves (craft with C, key 4).");
+			else
+				Flash(Influence.TierMessage(_influenceTier));
+		}
 	}
 
 	private bool SpendEnergy(int amount)
@@ -207,45 +650,4 @@ public partial class Main : Node2D
 		return true;
 	}
 
-	private void SyncPlotVisual()
-	{
-		_plotSprite.Texture = _texFarmland;
-		switch (_plot)
-		{
-			case PlotState.Empty:
-				_cropSprite.Visible = false;
-				break;
-			case PlotState.Growing:
-				_cropSprite.Visible = true;
-				_cropSprite.Texture = _texYoung;
-				break;
-			case PlotState.Ready:
-				_cropSprite.Visible = true;
-				_cropSprite.Texture = _texGrown;
-				break;
-		}
-	}
-
-	private bool IsNearPlot()
-	{
-		// Compare against the plot's ground point (diamond center).
-		var plotCenter = _plotSprite.Position;
-		return _player.GlobalPosition.DistanceTo(plotCenter) < 120f;
-	}
-
-	private void Flash(string message) => _lastMessage = message;
-
-	private void UpdateUi()
-	{
-		_energyLabel.Text = $"Energy: {_energy} / {MaxEnergy}";
-		var plotText = _plot switch
-		{
-			PlotState.Empty => "empty",
-			PlotState.Growing => $"growing ({Mathf.CeilToInt(_growthTimer)}s)",
-			PlotState.Ready => "READY to harvest",
-			_ => "?"
-		};
-		var msg = string.IsNullOrEmpty(_lastMessage) ? "" : $"  |  {_lastMessage}";
-		_statusLabel.Text = $"Plot: {plotText} | Bag: {_corn} corn, {_seeds} seeds{msg}";
-	}
 }
