@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3 uid="uid://main0001"]
+[gd_scene load_steps=10 format=3 uid="uid://main0001"]
 
 [ext_resource type="Script" path="res://scripts/Main.cs" id="1_main"]
 [ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/dirt_E.png" id="2_dirt"]
@@ -8,8 +8,6 @@
 [ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/planks_E.png" id="6_planks"]
 [ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/hay_E.png" id="7_hay"]
 [ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/sack_E.png" id="8_sack"]
-[ext_resource type="Texture2D" path="res://art/_generated/clean/farmer-s.png" id="9_farmer"]
-
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]
 radius = 14.0
 
@@ -63,10 +61,10 @@ shape = SubResource("CircleShape2D_player")
 color = Color(0, 0, 0, 0.22)
 polygon = PackedVector2Array(58, 0, 54, 10, 41, 20, 22, 26, 0, 28, -22, 26, -41, 20, -54, 10, -58, 0, -54, -10, -41, -20, -22, -26, 0, -28, 22, -26, 41, -20, 54, -10)
 
-[node name="Body" type="Sprite2D" parent="World/Player"]
-centered = false
-offset = Vector2(-128, -480)
-texture = ExtResource("9_farmer")
+[node name="Body" type="AnimatedSprite2D" parent="World/Player"]
+centered = true
+offset = Vector2(0, -80)
+scale = Vector2(1.45, 1.45)
 
 [node name="Camera2D" type="Camera2D" parent="World/Player"]
 zoom = Vector2(0.75, 0.75)

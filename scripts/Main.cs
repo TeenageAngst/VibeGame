@@ -138,13 +138,11 @@ public partial class Main : Node2D
 	private int _bramQuest;
 
 	private CharacterBody2D _player = null!;
-	// The player is a static 8-direction isometric sprite (Grab3D
-	// farmer). _playerFacing indexes _texPlayer clockwise from east:
-	// 0 E, 1 SE, 2 S, 3 SW, 4 W, 5 NW, 6 N, 7 NE.
-	private Sprite2D _playerBody = null!;
-	private readonly Texture2D[] _texPlayer = new Texture2D[8];
+	// The player is an animated 8-direction isometric sprite (Grab3D
+	// Porcelain Android). _playerFacing indexes Grab3dCharacter.FacingNames
+	// clockwise from east: 0 E, 1 SE, 2 S, 3 SW, 4 W, 5 NW, 6 N, 7 NE.
+	private AnimatedSprite2D _playerBody = null!;
 	private int _playerFacing = 2;
-	private float _walkPhase;
 	private Node2D _ground = null!;
 	private Sprite2D _homeSprite = null!;
 	private Label _titleLabel = null!;
@@ -227,7 +225,9 @@ public partial class Main : Node2D
 	public override void _Ready()
 	{
 		_player = GetNode<CharacterBody2D>("World/Player");
-		_playerBody = GetNode<Sprite2D>("World/Player/Body");
+		_playerBody = GetNode<AnimatedSprite2D>("World/Player/Body");
+		_playerBody.SpriteFrames = Grab3dCharacter.Build("android");
+		_playerBody.Play($"idle_{Grab3dCharacter.FacingNames[_playerFacing]}");
 		_ground = GetNode<Node2D>("World/Ground");
 		_homeSprite = GetNode<Sprite2D>("World/Ground/Home");
 
@@ -338,13 +338,8 @@ public partial class Main : Node2D
 		_texExoticPlant = GD.Load<Texture2D>("res://art/_generated/clean/exotic-plant.png");
 		_texAnimalStrange = GD.Load<Texture2D>("res://art/_generated/clean/animal-strange.png");
 
-		// The player's eight isometric facings (Grab3D farmer). Same
-		// 256x512 frame contract, so a later art swap is file-only.
-		var playerDirs = new[] { "e", "se", "s", "sw", "w", "nw", "n", "ne" };
-		for (var i = 0; i < playerDirs.Length; i++)
-			_texPlayer[i] = GD.Load<Texture2D>($"res://art/_generated/clean/farmer-{playerDirs[i]}.png");
-		_playerBody.Texture = _texPlayer[_playerFacing];
-
+		// The player's sprite is built from the Grab3D 2x sheets in
+		// Grab3dCharacter.Build, so an art swap is a slug change.
 		_texCritterFox = GD.Load<Texture2D>("res://art/_generated/clean/critter-fox.png");
 		_texCritterReptile = GD.Load<Texture2D>("res://art/_generated/clean/critter-reptile.png");
 		_texCritterCentipede = GD.Load<Texture2D>("res://art/_generated/clean/critter-centipede.png");
@@ -478,7 +473,6 @@ public partial class Main : Node2D
 		if (WorldFrozen || _shopOpen)
 		{
 			_player.Velocity = Vector2.Zero;
-			_playerBody.Position = Vector2.Zero;
 			return;
 		}
 
@@ -498,19 +492,12 @@ public partial class Main : Node2D
 			// clockwise) to the movement vector.
 			var facing = Mathf.RoundToInt(Mathf.Atan2(dir.Y, dir.X) / (Mathf.Pi / 4f));
 			facing = ((facing % 8) + 8) % 8;
-			if (facing != _playerFacing)
-			{
-				_playerFacing = facing;
-				_playerBody.Texture = _texPlayer[facing];
-			}
-			// A 2 px bob keeps the static frame feeling alive.
-			_walkPhase += (float)delta * 14f;
-			_playerBody.Position = new Vector2(0, Mathf.Sin(_walkPhase) * 2f);
+			_playerFacing = facing;
+			PlayFacingAnimation(true);
 		}
 		else
 		{
-			_walkPhase = 0;
-			_playerBody.Position = Vector2.Zero;
+			PlayFacingAnimation(false);
 		}
 		_player.MoveAndSlide();
 
@@ -529,6 +516,14 @@ public partial class Main : Node2D
 			Flash("A strange stillness bars the way south. The farm must change first (Influence 25).");
 			_gateFlashTimer = 3.0;
 		}
+	}
+
+	private void PlayFacingAnimation(bool moving)
+	{
+		var name = (moving ? "walk_" : "idle_")
+			+ Grab3dCharacter.FacingNames[_playerFacing];
+		if (_playerBody.Animation.ToString() != name)
+			_playerBody.Play(name);
 	}
 
 	private void TryEat()
