@@ -186,8 +186,9 @@ public partial class Main : Node2D
 	private Texture2D _texYoungDouble = null!;
 	private Texture2D _texGrownDouble = null!;
 	private Texture2D _texFence = null!;
-	private Texture2D _texFenceLow = null!;
 	private Texture2D _texFenceLowN = null!;
+	private Texture2D _texFenceLowW = null!;
+	private Texture2D _texFenceHighS = null!;
 	private Texture2D _texPlanks = null!;
 	private Texture2D _texHay = null!;
 	private Texture2D _texHayBales = null!;
@@ -313,16 +314,17 @@ public partial class Main : Node2D
 		_texYoungDouble = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornYoungDouble_E.png");
 		_texGrownDouble = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornDouble_E.png");
 		_texFence = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceHigh_E.png");
-		_texFenceLow = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceLow_E.png");
 		_texFenceLowN = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceLow_N.png");
+		_texFenceLowW = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceLow_W.png");
+		_texFenceHighS = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceHigh_S.png");
 		_texPlanks = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/planks_E.png");
 		_texHay = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/hay_E.png");
 		_texHayBales = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/hayBales_E.png");
 		_texSack = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/sack_E.png");
 		_texCrate = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/sacksCrate_E.png");
 		_texLadder = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/ladderStand_E.png");
-		_texGateClosed = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWallGateClosed_E.png");
-		_texGateOpen = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWallGateOpen_E.png");
+		_texGateClosed = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWallGateClosed_S.png");
+		_texGateOpen = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWallGateOpen_S.png");
 
 		// art/pass: cleaned generated placeholders (see NOTES.md).
 		_texGroundForest = GD.Load<Texture2D>("res://art/_generated/clean/ground-forest.png");

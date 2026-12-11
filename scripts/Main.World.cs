@@ -155,16 +155,20 @@ public partial class Main : Node2D
 		// so the boundary reads as a wall with gaps exactly where the
 		// corridors run. The clamp does the real blocking; fences are
 		// the visible edge. Front (south/east) edges use the low fence,
-		// back (north/west) edges the tall fence, as before.
+		// back (north/west) edges the tall fence, as before. The
+		// Kenney suffix names the way the wall faces, not the side of
+		// the tile: Down (south side) is fence_N, Right (east side)
+		// is fence_W, Up (north side) is fence_S, Left (west side) is
+		// fence_E.
 		var world = GetNode<Node2D>("World");
 		foreach (var cell in _groundCells)
 		{
 			if (!_groundCells.Contains(cell + Vector2I.Down))
-				AddFence(world, _texFenceLow, cell.X, cell.Y);
-			if (!_groundCells.Contains(cell + Vector2I.Right))
 				AddFence(world, _texFenceLowN, cell.X, cell.Y);
+			if (!_groundCells.Contains(cell + Vector2I.Right))
+				AddFence(world, _texFenceLowW, cell.X, cell.Y);
 			if (!_groundCells.Contains(cell + Vector2I.Up))
-				AddFence(world, _texFence, cell.X, cell.Y);
+				AddFence(world, _texFenceHighS, cell.X, cell.Y);
 			if (!_groundCells.Contains(cell + Vector2I.Left))
 				AddFence(world, _texFence, cell.X, cell.Y);
 		}
@@ -186,6 +190,8 @@ public partial class Main : Node2D
 	// The exotic gate: a closed wooden gate across the two south
 	// corridor cells while the gate is locked; it swaps to the open
 	// gate texture when Influence tier 1 is reached (see UpdateGate).
+	// Gate_S is the north edge of each corridor cell — the mouth the
+	// player pushes against from the farm.
 	private void BuildGate()
 	{
 		var world = GetNode<Node2D>("World");
