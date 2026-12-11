@@ -68,11 +68,11 @@ public partial class Main : Node2D
 		// Farm critter: the fox in the thicket.
 		AddCritter("thicket critter", 3, 0, 3, 40f, 100f, _texCritterFox);
 		// Forest critter: the green reptile, fast and fragile.
-		AddCritter("mossback", -9, 2, 2, 55f, 120f, _texCritterReptile);
+		AddCritter("mossback", -17, 2, 2, 55f, 120f, _texCritterReptile);
 		// Mines critter: the centipede, slow and tough.
-		AddCritter("pebbleback", 2, -9, 4, 30f, 120f, _texCritterCentipede);
+		AddCritter("pebbleback", 2, -15, 4, 30f, 120f, _texCritterCentipede);
 		// Exotic critter: the strange animal, fast and tough.
-		AddCritter("starling", 2, 12, 5, 65f, 120f, _texAnimalStrange);
+		AddCritter("starling", 2, 18, 5, 65f, 120f, _texAnimalStrange);
 	}
 
 	private void AddCritter(string name, int gx, int gy, int hp, float speed,
