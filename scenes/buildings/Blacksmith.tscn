@@ -1,0 +1,84 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWall_S.png" id="1_wallN"]
+[ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWall_E.png" id="2_wallW"]
+[ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWall_W.png" id="3_wallE"]
+[ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/roof_E.png" id="4_roof"]
+[ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/planks_E.png" id="5_planks"]
+[ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/chimneyBase_E.png" id="6_chimney"]
+[ext_resource type="Texture2D" path="res://art/_packs/kenney-isometric-miniature-farm/Isometric/sacksCrate_E.png" id="7_crate"]
+
+[node name="Blacksmith" type="Node2D"]
+y_sort_enabled = true
+
+[node name="BackWallN" type="Sprite2D" parent="."]
+position = Vector2(0, 0)
+texture = ExtResource("1_wallN")
+centered = false
+offset = Vector2(-128, -384)
+
+[node name="BackRoof" type="Sprite2D" parent="."]
+position = Vector2(0, 0)
+texture = ExtResource("4_roof")
+centered = false
+offset = Vector2(-128, -384)
+
+[node name="BackWallNE" type="Sprite2D" parent="."]
+position = Vector2(128, 64)
+texture = ExtResource("1_wallN")
+centered = false
+offset = Vector2(-128, -384)
+
+[node name="BackRoofNE" type="Sprite2D" parent="."]
+position = Vector2(128, 64)
+texture = ExtResource("4_roof")
+centered = false
+offset = Vector2(-128, -384)
+
+[node name="WestWall" type="Sprite2D" parent="."]
+position = Vector2(-128, 64)
+texture = ExtResource("2_wallW")
+centered = false
+offset = Vector2(-128, -384)
+
+[node name="WestRoof" type="Sprite2D" parent="."]
+position = Vector2(-128, 64)
+texture = ExtResource("4_roof")
+centered = false
+offset = Vector2(-128, -384)
+
+[node name="EastWall" type="Sprite2D" parent="."]
+position = Vector2(0, 128)
+texture = ExtResource("3_wallE")
+centered = false
+offset = Vector2(-128, -384)
+
+[node name="EastRoof" type="Sprite2D" parent="."]
+position = Vector2(0, 128)
+texture = ExtResource("4_roof")
+centered = false
+offset = Vector2(-128, -384)
+
+[node name="YardFloorA" type="Sprite2D" parent="."]
+position = Vector2(-256, 128)
+texture = ExtResource("5_planks")
+centered = false
+offset = Vector2(-128, -384)
+
+[node name="ForgeChimney" type="Sprite2D" parent="."]
+position = Vector2(-256, 128)
+texture = ExtResource("6_chimney")
+centered = false
+offset = Vector2(-128, -384)
+
+[node name="YardFloorB" type="Sprite2D" parent="."]
+position = Vector2(-128, 192)
+texture = ExtResource("5_planks")
+centered = false
+offset = Vector2(-128, -384)
+
+[node name="YardCrate" type="Sprite2D" parent="."]
+position = Vector2(-128, 192)
+texture = ExtResource("7_crate")
+centered = false
+offset = Vector2(-128, -384)
