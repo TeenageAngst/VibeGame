@@ -26,8 +26,8 @@ public partial class Main : Node2D
 	// Economy tuning (first slice; tune after playtesting).
 	private const int StartGold = 10;
 	private const int SellCornGold = 8;
-	private const int SellExoticGold = 25;
-	private const int BuySeedGold = 5;
+	private const int SellExoticGold = 24;
+	private const int BuyCornGold = 10;
 
 	// Critter tuning.
 	private const float CritterWanderRadius = 100f;
@@ -94,8 +94,7 @@ public partial class Main : Node2D
 	// NPC talk/shop tuning (feat/npcs).
 	private const float TalkRange = 150f;
 	private const float DialogueCloseRange = 220f;
-	private const int ShopStrangeSeedGold = 30;
-	private const int ShopCornGold = 10;
+	private const int ShopStrangeCornGold = 30;
 	private const int ShopSellWoodGold = 3;
 	private const int ShopSellBerriesGold = 2;
 	private const int ShopSellStoneGold = 3;
@@ -105,10 +104,8 @@ public partial class Main : Node2D
 	private bool _shopOpen;
 
 	private int _energy = MaxEnergy;
-	private int _corn;
+	private int _corn = 1;
 	private int _exoticCorn;
-	private int _seeds = 1;
-	private int _strangeSeeds;
 	private int _gold = StartGold;
 	private int _influence;
 	private int _influenceTier;
@@ -129,7 +126,7 @@ public partial class Main : Node2D
 	// 0 not offered, 1 offered (active), 2 done. Mabel wants 3 corn
 	// (reward 30g — the shop food price, 10g each, so delivering
 	// beats selling at 8g); Pip wants 2 berries (reward 1 strange
-	// seed); Bram wants the first strange corn sold (reward +10g
+	// corn); Bram wants the first strange corn sold (reward +10g
 	// bonus on that sale). No friendship meter, no quest-log UI —
 	// offers and completions ride on dialogue, the shop panel, and
 	// Flash messages; the done state is how each NPC "remembers".
@@ -423,7 +420,6 @@ public partial class Main : Node2D
 		{
 			if (code == Key.Key1) ShopBuy(1);
 			else if (code == Key.Key2) ShopBuy(2);
-			else if (code == Key.Key3) ShopBuy(3);
 			else if (code == Key.S) ShopSell();
 			return;
 		}
@@ -453,12 +449,12 @@ public partial class Main : Node2D
 		{
 			var npc = NearestNpc();
 			if (npc != null) TalkTo(npc);
-			else if (IsNearPlot()) TryPlantOrHarvest();
+			else if (IsNearPlot()) TryPlantOrHarvest(key.ShiftPressed);
 			else TryGather();
 		}
 		if (code == Key.R) TryEat();
 		if (code == Key.Q) TrySell();
-		if (code == Key.B) TryBuySeed();
+		if (code == Key.B) TryBuyCorn();
 		if (code == Key.F) TryEatMeal();
 		if (code == Key.G) TryFertilise();
 		if (code == Key.T) TryTame();
@@ -530,9 +526,8 @@ public partial class Main : Node2D
 	{
 		if (_corn <= 0) { Flash("No corn to eat."); return; }
 		_corn--;
-		_seeds++; // "using it yields seeds"
 		_energy = Mathf.Min(MaxEnergy, _energy + 25);
-		Flash("Ate corn (+energy, +1 seed).");
+		Flash("Ate corn (+25 energy).");
 	}
 
 	// fix/feel: the stone mill grinds corn into flour, so ordinary
@@ -599,16 +594,16 @@ public partial class Main : Node2D
 				: $"Sold strange corn for {SellExoticGold}g. The buyer does not ask questions.");
 	}
 
-	private void TryBuySeed()
+	private void TryBuyCorn()
 	{
-		if (_gold < BuySeedGold)
+		if (_gold < BuyCornGold)
 		{
-			Flash($"Not enough gold. A seed costs {BuySeedGold}g.");
+			Flash($"Not enough gold. Corn costs {BuyCornGold}g.");
 			return;
 		}
-		_gold -= BuySeedGold;
-		_seeds++;
-		Flash("Bought a corn seed.");
+		_gold -= BuyCornGold;
+		_corn++;
+		Flash("Bought corn.");
 	}
 
 	// feat/villagers: Bram's quest — sell him the first strange corn

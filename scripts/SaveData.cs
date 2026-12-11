@@ -10,7 +10,7 @@ namespace VibeGame;
 /// </summary>
 public class SaveData
 {
-	public const int CurrentVersion = 1;
+	public const int CurrentVersion = 2;
 
 	public int Version { get; set; } = CurrentVersion;
 	public string SavedAt { get; set; } = "";
@@ -21,6 +21,9 @@ public class SaveData
 	public int Gold { get; set; }
 	public int Corn { get; set; }
 	public int ExoticCorn { get; set; }
+	// Legacy version-1 fields: seeds became corn in version 2. Older
+	// saves are migrated by adding these into the corn counters;
+	// version-2 saves write 0 here.
 	public int Seeds { get; set; }
 	public int StrangeSeeds { get; set; }
 	public int Wood { get; set; }

@@ -24,7 +24,7 @@ public partial class Main : Node2D
 		// Forest: wood (plank piles) and berries (green-tinted hay
 		// bushes). Mines: stone (grey hay bales) and ore (a crate).
 		// Exotic: starblooms — the rare plant, gathered for strange
-		// seeds, feeding the strange-seed / exotic-corn / Influence
+		// corn, feeding the strange-corn / exotic-corn / Influence
 		// chain without needing a critter kill.
 		AddGatherNode(-8, 0, _texPlanks, Colors.White, "wood", "wood");
 		AddGatherNode(-10, 3, _texPlanks, Colors.White, "wood", "wood");
@@ -110,10 +110,10 @@ public partial class Main : Node2D
 			case "stone": _stone++; break;
 			case "ore": _ore++; break;
 			case "starbloom":
-				// A rare plant folds into a strange seed — the exotic
+				// A rare plant folds into strange corn — the exotic
 				// chain without a critter kill.
-				_strangeSeeds++;
-				Flash("Gathered a rare starbloom. It folds into a strange seed.");
+				_exoticCorn++;
+				Flash("Gathered a rare starbloom. It folds into strange corn.");
 				return;
 		}
 		Flash($"Gathered {node.Label}.");

@@ -18,7 +18,7 @@ public partial class Main : Node2D
 			MakeSection("Pip",
 				$"State: {QuestState(_pipQuest)}",
 				"Requirement: bring 2 berries",
-				"Reward: 1 strange seed"),
+				"Reward: 1 strange corn"),
 			MakeSection("Bram",
 				$"State: {QuestState(_bramQuest)}",
 				"Requirement: sell your first strange corn to Bram",

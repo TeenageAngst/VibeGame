@@ -212,7 +212,7 @@ public partial class Main : Node2D
 	}
 
 	// feat/villagers: one-step fetch quests, paid on talk. Mabel
-	// takes 3 corn for 30g; Pip takes 2 berries for a strange seed.
+	// takes 3 corn for 30g; Pip takes 2 berries for strange corn.
 	// The reward always beats selling (corn 8g, berries 2g), so a
 	// delivery is never a loss — the quest is a reason to talk, not
 	// a tax. Bram's quest is a sale, not a handover (see
@@ -230,10 +230,10 @@ public partial class Main : Node2D
 		else if (npc.Name == "Pip" && _pipQuest == 1 && _berries >= 2)
 		{
 			_berries -= 2;
-			_strangeSeeds++;
+			_exoticCorn++;
 			_pipQuest = 2;
-			Flash("Pip grins: \"Fine cuttings, these. Here's the strange seed I saved.\" +1 strange seed.");
-			GD.Print("[quest] Pip's quest done: 2 berries delivered, +1 strange seed.");
+			Flash("Pip grins: \"Fine cuttings, these. Here's the strange corn I saved.\" +1 strange corn.");
+			GD.Print("[quest] Pip's quest done: 2 berries delivered, +1 strange corn.");
 		}
 	}
 
@@ -247,7 +247,7 @@ public partial class Main : Node2D
 		else if (npc.Name == "Pip" && _pipQuest == 0)
 		{
 			_pipQuest = 1;
-			GD.Print("[quest] Pip's quest offered: bring 2 berries for a strange seed.");
+			GD.Print("[quest] Pip's quest offered: bring 2 berries for strange corn.");
 		}
 	}
 
@@ -300,7 +300,7 @@ public partial class Main : Node2D
 					? "Mabel: \"You brought the corn — the pantry's full, dear. This farm feeds us because you feed it.\""
 					: "Mabel: \"The pantry's running low, dear. Bring me 3 corn and I'll pay you 30g for the trouble.\"",
 				"Mabel: \"Your corn grows straight and true. Whatever else you grow... keep it fed, and keep it kind.\"",
-				"Mabel: \"Bram overcharges for seed, but his coin is honest. Pip knows the grove better than any of us.\""
+				"Mabel: \"Bram overcharges for corn, but his coin is honest. Pip knows the grove better than any of us.\""
 			};
 			return lines;
 		}
@@ -309,10 +309,10 @@ public partial class Main : Node2D
 			var lines = new List<string>
 			{
 				"Pip: \"The grove to the south? The way only opens when the farm itself changes. Grow something strange — the land will notice.\"",
-				"Pip: \"Starblooms fold into strange seeds if you gather them gentle. Plant those, and the farm starts to hum.\""
+				"Pip: \"Starblooms fold into strange corn if you gather them gentle. Plant that, and the farm starts to hum.\""
 			};
 			if (_influenceTier >= Influence.GateTier)
-				lines.Add("Pip: \"See? The gate stands open. Mind the starling — it bites, and it drops a strange seed when it falls.\"");
+				lines.Add("Pip: \"See? The gate stands open. Mind the starling — it bites, and it drops strange corn when it falls.\"");
 			if (_influenceTier >= Influence.PreservesTier)
 				lines.Add("Pip: \"The strange corn keeps now — mash it with berries and it glows like bottled dusk. Eat it when you're dead on your feet.\"");
 			lines.Add("Pip: \"Water the strange corn twice and talk to it once. Or is it the other way round? I forget.\"");
@@ -320,7 +320,7 @@ public partial class Main : Node2D
 			// opener — the ask while open, the memory once done.
 			lines.Insert(1, _pipQuest == 2
 				? "Pip: \"Those berries made fine cuttings, thanks. The grove remembers kindness, and so do I.\""
-				: "Pip: \"I'm short on berries for my cuttings — bring me 2 and I'll trade you a strange seed I saved.\"");
+				: "Pip: \"I'm short on berries for my cuttings — bring me 2 and I'll trade you strange corn I saved.\"");
 			return lines;
 		}
 		return new List<string> { $"{npc.Name}: \"...\"" };

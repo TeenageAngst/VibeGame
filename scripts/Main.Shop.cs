@@ -3,7 +3,7 @@ using Godot;
 
 namespace VibeGame;
 
-/// Bram's shop: buy seeds / strange seeds / corn, sell everything.
+/// Bram's shop: buy corn / strange corn, sell everything.
 /// Modal — while open it owns every key and blocks movement.
 public partial class Main : Node2D
 {
@@ -56,7 +56,7 @@ public partial class Main : Node2D
 		_shopPanel.AddChild(vbox);
 		GetNode<CanvasLayer>("UI").AddChild(_shopPanel);
 		_shopTitle.Text = "Bram's Shop";
-		_shopSubtitle.Text = "\"Coin for corn, seed for soil, and no questions asked about the strange stuff.\"";
+		_shopSubtitle.Text = "\"Coin for corn, corn for soil, and no questions asked about the strange stuff.\"";
 		_shopItems.Text = ShopItemsText();
 	}
 
@@ -67,7 +67,7 @@ public partial class Main : Node2D
 	// the labels do not wrap.
 	private string ShopItemsText()
 	{
-		var text = $"1  Corn seed      5g\n2  Strange seed  30g\n3  Corn (food)   10g\n\nS  Sell: corn {CornSellPrice()}g · strange corn 25g · wood 3g · berries 2g · stone 3g · ore 6g\n\n1 / 2 / 3 buy  ·  S sell  ·  Esc close";
+		var text = $"1  Corn          10g\n2  Strange corn  30g\n\nS  Sell: corn {CornSellPrice()}g · strange corn 24g · wood 3g · berries 2g · stone 3g · ore 6g\n\n1 / 2 buy  ·  S sell  ·  Esc close";
 		if (_bramQuest == 1)
 			text += "\n\nBram wants: 1 strange corn (sell with S) — pays 10g extra.";
 		else if (_bramQuest == 2)
@@ -105,9 +105,8 @@ public partial class Main : Node2D
 	{
 		var (price, what) = index switch
 		{
-			1 => (BuySeedGold, "corn seed"),
-			2 => (ShopStrangeSeedGold, "strange seed"),
-			3 => (ShopCornGold, "corn"),
+			1 => (BuyCornGold, "corn"),
+			2 => (ShopStrangeCornGold, "strange corn"),
 			_ => (0, "")
 		};
 		if (price <= 0) return;
@@ -120,9 +119,8 @@ public partial class Main : Node2D
 		_gold -= price;
 		switch (index)
 		{
-			case 1: _seeds++; break;
-			case 2: _strangeSeeds++; break;
-			case 3: _corn++; break;
+			case 1: _corn++; break;
+			case 2: _exoticCorn++; break;
 		}
 		_shopMessage.Text = $"Bought a {what} for {price}g.";
 		GD.Print($"[shop] Bought {what} for {price}g. Gold now {_gold}g.");
@@ -150,7 +148,7 @@ public partial class Main : Node2D
 	private void UpdateShopUi()
 	{
 		_shopItems.Text = ShopItemsText();
-		_shopGold.Text = $"Gold: {_gold}g  ·  Corn: {_corn}  ·  Strange corn: {_exoticCorn}  ·  Seeds: {_seeds}  ·  Strange seeds: {_strangeSeeds}";
+		_shopGold.Text = $"Gold: {_gold}g  ·  Corn: {_corn}  ·  Strange corn: {_exoticCorn}";
 		_shopResources.Text = $"Wood: {_wood}  ·  Berries: {_berries}  ·  Stone: {_stone}  ·  Ore: {_ore}";
 	}
 }

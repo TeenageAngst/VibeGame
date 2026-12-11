@@ -236,7 +236,7 @@ public partial class Main : Node2D
 			if (!File.Exists(path)) return null;
 			var json = File.ReadAllText(path);
 			var save = JsonSerializer.Deserialize<SaveData>(json, JsonOptions);
-			if (save == null || save.Version != SaveData.CurrentVersion) return null;
+			if (save == null || save.Version > SaveData.CurrentVersion) return null;
 			return save;
 		}
 		catch (Exception e)
@@ -261,8 +261,6 @@ public partial class Main : Node2D
 			Gold = _gold,
 			Corn = _corn,
 			ExoticCorn = _exoticCorn,
-			Seeds = _seeds,
-			StrangeSeeds = _strangeSeeds,
 			Wood = _wood,
 			Berries = _berries,
 			Stone = _stone,
@@ -321,10 +319,10 @@ public partial class Main : Node2D
 
 		_energy = Mathf.Clamp(save.Energy, 0, MaxEnergy);
 		_gold = Mathf.Max(0, save.Gold);
-		_corn = Mathf.Max(0, save.Corn);
-		_exoticCorn = Mathf.Max(0, save.ExoticCorn);
-		_seeds = Mathf.Max(0, save.Seeds);
-		_strangeSeeds = Mathf.Max(0, save.StrangeSeeds);
+		_corn = Mathf.Max(0, save.Corn)
+			+ (save.Version < 2 ? Mathf.Max(0, save.Seeds) : 0);
+		_exoticCorn = Mathf.Max(0, save.ExoticCorn)
+			+ (save.Version < 2 ? Mathf.Max(0, save.StrangeSeeds) : 0);
 		_wood = Mathf.Max(0, save.Wood);
 		_berries = Mathf.Max(0, save.Berries);
 		_stone = Mathf.Max(0, save.Stone);

@@ -121,48 +121,59 @@ public partial class Main : Node2D
 
 	private bool IsNearPlot() => NearestPlot() != null;
 
-	private void TryPlantOrHarvest()
+	private void TryPlantOrHarvest(bool preferExotic)
 	{
 		var plot = NearestPlot();
 		if (plot == null) return;
 		switch (plot.State)
 		{
-			case PlotState.Empty:
-				// Strange seeds get planted first — they are the rare,
-				// interesting thing, and planting is their only use.
-				if (_strangeSeeds > 0)
-				{
-					if (!SpendEnergy(PlantEnergyCost)) return;
-					_strangeSeeds--;
-					plot.Kind = CropKind.Exotic;
-					plot.State = PlotState.Growing;
-					plot.Timer = GrowSeconds;
-					SyncPlotVisual(plot);
-					Flash("Planted a strange seed. The soil darkens a little.");
-				}
-				else if (_seeds > 0)
-				{
-					if (!SpendEnergy(PlantEnergyCost)) return;
-					_seeds--;
-					plot.Kind = CropKind.Normal;
-					plot.State = PlotState.Growing;
-					plot.Timer = GrowSeconds;
-					SyncPlotVisual(plot);
-					Flash("Planted a corn seed.");
-				}
-				else
-				{
-					Flash("No seeds. Buy one with B (5g).");
-				}
-				break;
-			case PlotState.Ready:
-				if (!SpendEnergy(HarvestEnergyCost)) return;
-				HarvestPlot(plot, byHelper: false);
-				break;
-			case PlotState.Growing:
-				Flash("It's still growing...");
-				break;
+			case PlotState.Empty: TryPlant(plot, preferExotic); break;
+			case PlotState.Ready: TryHarvest(plot); break;
+			case PlotState.Growing: Flash("It's still growing..."); break;
 		}
+	}
+
+	private bool StartCrop(Plot plot, CropKind kind)
+	{
+		if (!SpendEnergy(PlantEnergyCost)) return false;
+		plot.Kind = kind;
+		plot.State = PlotState.Growing;
+		plot.Timer = GrowSeconds;
+		SyncPlotVisual(plot);
+		return true;
+	}
+
+	private void TryPlant(Plot plot, bool preferExotic)
+	{
+		if (preferExotic)
+		{
+			if (_exoticCorn <= 0) { Flash("No strange corn to plant."); return; }
+			if (!StartCrop(plot, CropKind.Exotic)) return;
+			_exoticCorn--;
+			Flash("Planted strange corn. The soil darkens a little.");
+			return;
+		}
+		if (_corn > 0)
+		{
+			if (!StartCrop(plot, CropKind.Normal)) return;
+			_corn--;
+			Flash("Planted corn.");
+			return;
+		}
+		if (_exoticCorn > 0)
+		{
+			if (!StartCrop(plot, CropKind.Exotic)) return;
+			_exoticCorn--;
+			Flash("Planted strange corn. The soil darkens a little.");
+			return;
+		}
+		Flash("No corn to plant. Buy corn (10g).");
+	}
+
+	private void TryHarvest(Plot plot)
+	{
+		if (!SpendEnergy(HarvestEnergyCost)) return;
+		HarvestPlot(plot, byHelper: false);
 	}
 
 	// Shared harvest: the player (E, energy checked by the caller)
@@ -170,7 +181,8 @@ public partial class Main : Node2D
 	// bonus and Influence apply the same way either way.
 	private void HarvestPlot(Plot plot, bool byHelper)
 	{
-		var yield = 1 + (_hasSturdyHoe ? HoeBonusYield : 0);
+		var baseYield = plot.Kind == CropKind.Exotic ? 1 : 2;
+		var yield = baseYield + (_hasSturdyHoe ? HoeBonusYield : 0);
 		var who = byHelper ? "Your helper harvested" : "Harvested";
 		plot.State = PlotState.Empty;
 		if (plot.Kind == CropKind.Exotic)

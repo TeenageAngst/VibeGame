@@ -310,7 +310,7 @@ public partial class Main : Node2D
 			_swingArcTimer = SwingArcSeconds;
 		}
 		// Hit the nearest living wild critter in range, whichever
-		// area it belongs to; every critter drops a strange seed.
+		// area it belongs to; every critter drops strange corn.
 		// A tamed helper cannot be hit — it works for you now.
 		Critter? target = null;
 		var bestDist = SwingRange;
@@ -340,8 +340,8 @@ public partial class Main : Node2D
 			target.Alive = false;
 			target.Node.Visible = false;
 			target.RespawnTimer = CritterRespawnSeconds;
-			_strangeSeeds++;
-			Flash($"The {target.Name} drops a strange seed! (Respawns in 20s.)");
+			_exoticCorn++;
+			Flash($"The {target.Name} drops strange corn! (Respawns in 20s.)");
 		}
 		else
 		{

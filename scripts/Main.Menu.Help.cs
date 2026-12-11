@@ -15,7 +15,7 @@ public partial class Main : Node2D
 				"Move — arrow keys / WASD",
 				"E — talk · plant · harvest · gather (nearest)",
 				"Space — swing tool",
-				"Q — sell corn · B — buy a seed (5g) · R — eat corn",
+				"Q — sell corn · B — buy corn (10g) · R — eat corn",
 				"F — eat a meal or preserves · G — fertilise a growing plot",
 				"T — tame a critter (feed it a strange corn)",
 				"Esc — close a panel, or quit"),
@@ -25,7 +25,7 @@ public partial class Main : Node2D
 				"M — pause · Esc — back / resume",
 				"↑/↓ select · E/Enter confirm · ←/→ switch tabs"),
 			MakeSection("Bram's shop",
-				"1 / 2 / 3 — buy · S — sell · Esc — close",
+				"1 / 2 — buy · S — sell · Esc — close",
 				"Talk to Bram to open it; the world keeps ticking.")
 		};
 	}

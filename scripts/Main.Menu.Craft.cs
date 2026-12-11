@@ -27,7 +27,7 @@ public partial class Main : Node2D
 			"1–5 craft while this tab is open");
 
 		var bag = MakeSection("Bag",
-			$"{_corn} corn · {_exoticCorn} strange corn · {_seeds} seeds · {_strangeSeeds} strange seeds",
+			$"{_corn} corn · {_exoticCorn} strange corn",
 			$"Wood {_wood} · Berries {_berries} · Stone {_stone} · Ore {_ore}",
 			$"Meals {_meals} · Fertiliser {_fertiliser} · Preserves {_preserves}",
 			$"Hoe: {(_hasSturdyHoe ? "sturdy (+1)" : "plain")} · Mill: {(_hasStoneMill ? "stone (+2g corn)" : "none")}");

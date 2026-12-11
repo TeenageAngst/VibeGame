@@ -11,11 +11,9 @@ public partial class Main : Node2D
 	{
 		var sections = new List<MenuSection>
 		{
-			MakeSection("Crops & seeds",
+			MakeSection("Crops",
 				$"Corn: {_corn}",
-				$"Strange corn: {_exoticCorn}",
-				$"Corn seeds: {_seeds}",
-				$"Strange seeds: {_strangeSeeds}"),
+				$"Strange corn: {_exoticCorn}"),
 			MakeSection("Resources",
 				$"Wood: {_wood}",
 				$"Berries: {_berries}",
