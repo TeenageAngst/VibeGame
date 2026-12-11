@@ -9,7 +9,7 @@ namespace VibeGame;
 /// reads _currentTarget, and E / Space act on it.
 public partial class Main : Node2D
 {
-	private enum TargetKind { Plot, Npc, Gather, Critter }
+	private enum TargetKind { Plot, Npc, Gather, Critter, Building, Dirt }
 
 	private sealed class InteractTarget
 	{
@@ -18,6 +18,8 @@ public partial class Main : Node2D
 		public Npc? Npc;
 		public GatherNode? Gather;
 		public Critter? Critter;
+		public PlacedBuilding? Building;
+		public Vector2I Cell;
 		public Vector2 GroundPos;
 		public float Range;
 		public int Tier;
@@ -46,6 +48,22 @@ public partial class Main : Node2D
 				GroundPos = pos,
 				Range = InteractRange,
 				Tier = plot.State == PlotState.Growing ? 2 : 1
+			});
+		}
+
+		foreach (var building in _buildings)
+		{
+			var pos = BuildingInteractPoint(building);
+			var dist = playerPos.DistanceTo(pos);
+			if (dist > InteractRange) continue;
+			candidates.Add(new InteractTarget
+			{
+				Kind = TargetKind.Building,
+				Building = building,
+				Cell = building.Origin,
+				GroundPos = pos,
+				Range = InteractRange,
+				Tier = 1
 			});
 		}
 
@@ -96,6 +114,31 @@ public partial class Main : Node2D
 			});
 		}
 
+		// Bare farm dirt within +/-2 cells of the player's rounded cell
+		// (25 lookups): tier 3, so it loses to any plot / NPC / gather /
+		// critter candidate. Building footprint cells fail IsTillableCell
+		// (they are reserved), so they never appear as dirt.
+		var playerGrid = IsoGrid.WorldToGrid(_player.Position);
+		var playerCell = new Vector2I(
+			Mathf.RoundToInt(playerGrid.X),
+			Mathf.RoundToInt(playerGrid.Y));
+		for (var dy = -2; dy <= 2; dy++)
+		{
+			for (var dx = -2; dx <= 2; dx++)
+			{
+				var cell = playerCell + new Vector2I(dx, dy);
+				if (!IsTillableCell(cell)) continue;
+				candidates.Add(new InteractTarget
+				{
+					Kind = TargetKind.Dirt,
+					Cell = cell,
+					GroundPos = IsoGrid.GridToWorld(cell.X, cell.Y),
+					Range = InteractRange,
+					Tier = 3
+				});
+			}
+		}
+
 		return candidates;
 	}
 
@@ -141,7 +184,11 @@ public partial class Main : Node2D
 	private void UpdateTarget()
 	{
 		var candidates = BuildCandidates();
-		_currentTarget = SelectBest(candidates, 1) ?? SelectBest(candidates, 2);
+		// Tier order keeps dirt last: it only becomes the target when no
+		// tier-1 or tier-2 candidate exists.
+		_currentTarget = SelectBest(candidates, 1)
+			?? SelectBest(candidates, 2)
+			?? SelectBest(candidates, 3);
 	}
 
 	private static bool SameTarget(InteractTarget a, InteractTarget b)
@@ -153,6 +200,8 @@ public partial class Main : Node2D
 			TargetKind.Npc => ReferenceEquals(a.Npc, b.Npc),
 			TargetKind.Gather => ReferenceEquals(a.Gather, b.Gather),
 			TargetKind.Critter => ReferenceEquals(a.Critter, b.Critter),
+			TargetKind.Building => ReferenceEquals(a.Building, b.Building),
+			TargetKind.Dirt => a.Cell == b.Cell,
 			_ => false
 		};
 	}
@@ -171,6 +220,12 @@ public partial class Main : Node2D
 				break;
 			case TargetKind.Critter:
 				TrySwingAt(target.Critter!);
+				break;
+			case TargetKind.Building:
+				InteractWithBuilding(target.Building!);
+				break;
+			case TargetKind.Dirt:
+				TryTill(target.Cell);
 				break;
 			case TargetKind.Plot:
 				var plot = target.Plot!;
@@ -196,6 +251,10 @@ public partial class Main : Node2D
 				return $"{target.Gather!.Label} · gather";
 			case TargetKind.Critter:
 				return $"{target.Critter!.Name} · strike";
+			case TargetKind.Building:
+				return $"{BuildingCatalog.Get(target.Building!.Kind).Name} · interact";
+			case TargetKind.Dirt:
+				return "Bare ground · till";
 			case TargetKind.Plot:
 				var plot = target.Plot!;
 				switch (plot.State)
@@ -232,6 +291,8 @@ public partial class Main : Node2D
 			case TargetKind.Npc:
 			case TargetKind.Gather:
 			case TargetKind.Critter:
+			case TargetKind.Building:
+			case TargetKind.Dirt:
 				return true;
 			case TargetKind.Plot:
 				var plot = target.Plot!;
