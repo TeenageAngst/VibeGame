@@ -363,6 +363,7 @@ public partial class Main : Node2D
 		BuildDecor();
 		BuildSwingArc();
 		BuildTargetHighlight();
+		BuildBuildModeUi();
 		SyncAllPlots();
 		Flash("Forest lies west, mines north — and something stirs to the south.");
 		ApplyInfluenceVisuals();
@@ -384,6 +385,11 @@ public partial class Main : Node2D
 		}
 
 		HandleMove(delta);
+		// Farm expansion: the build ghost hovers the mouse cell every
+		// frame while build mode is open (UpdateBuildGhost no-ops when
+		// it is closed). After HandleMove so the ghost reads the player's
+		// current cell for the "under the player" placement refusal.
+		UpdateBuildGhost();
 		HandleGrowth(delta);
 		UpdateTarget();
 		UpdateHighlight(delta);
@@ -404,6 +410,17 @@ public partial class Main : Node2D
 
 	public override void _UnhandledInput(InputEvent @event)
 	{
+		// Farm expansion: build mode owns the mouse. Left click
+		// places / demolishes, right click cancels the tool or the
+		// mode. Gated on Playing so a full-screen menu (which has
+		// its own focus-driven mouse handling) never lets stray
+		// clicks place buildings behind it.
+		if (@event is InputEventMouseButton buildButton && _buildModeOpen
+			&& _uiMode == UiMode.Playing)
+		{
+			HandleBuildModeMouse(buildButton);
+			return;
+		}
 		if (@event is not InputEventKey key || !key.Pressed || key.Echo) return;
 		var code = key.Keycode;
 
@@ -413,6 +430,16 @@ public partial class Main : Node2D
 		if (_uiMode != UiMode.Playing)
 		{
 			HandleMenuKey(code);
+			return;
+		}
+
+		// Farm expansion: while build mode is open it owns every key
+		// (Esc closes/de-selects, N closes, X picks demolish, 1..5
+		// select a catalog entry). The farm keys below — E/R/Q/B/F/
+		// G/T/V/Space — must not fire while building.
+		if (_buildModeOpen)
+		{
+			HandleBuildModeKey(code);
 			return;
 		}
 
@@ -444,6 +471,17 @@ public partial class Main : Node2D
 		if (_talkingNpc != null)
 		{
 			if (code == Key.E) AdvanceDialogue();
+			return;
+		}
+
+		// Farm expansion: N opens build mode — only while playing
+		// and the world is not frozen. (Every menu mode already
+		// returned above, so this point is playing; the guard keeps
+		// the rule explicit.) N while build mode is open was handled
+		// by HandleBuildModeKey above, so it closes there.
+		if (code == Key.N && !WorldFrozen)
+		{
+			OpenBuildMode();
 			return;
 		}
 

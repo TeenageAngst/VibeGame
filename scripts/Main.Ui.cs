@@ -52,7 +52,7 @@ public partial class Main : Node2D
 			if (plot.State == PlotState.Ready) ready++;
 			if (plot.State == PlotState.Growing) growing++;
 		}
-		_statusLabel.Text = $"Gold: {_gold}g  ·  Plots: {ready} ready, {growing} growing, {_plots.Count - ready - growing} empty";
+		_statusLabel.Text = $"Gold: {_gold}g  ·  Plots: {ready} ready, {growing} growing, {_plots.Count - ready - growing} empty  ·  Buildings: {_buildings.Count}";
 		_swingLabel.Text = _swingCooldown > 0
 			? $"Swing: {_swingCooldown:F1}s"
 			: "Swing: READY";
