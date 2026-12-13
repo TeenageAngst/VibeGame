@@ -871,3 +871,29 @@ exit `playtest/ui5b-exit.txt`.
 3. No "E talk to Bram" hint was visible in the approach shots, but E
    opened the shop on the first press (log: `[shop] Bram's shop
    opened.`); the player was standing behind Bram's tall sprite.
+
+# farm-expansion - owner playtest (2026-12-13)
+
+## Verdict: confirmed working by the owner
+
+The owner ran the `farm-expansion` build and reported it working
+("Looks like it's working"). This entry records that confirmation only;
+no screenshot set or per-check table was captured for this slice.
+
+## Verified mechanically
+
+- `dotnet build`: build succeeded, 0 warnings, 0 errors.
+- Headless smoke (`--headless --quit-after 180`): exit 0, no errors
+  beyond the normal startup line.
+
+## Checks the slice was built against (re-run if behaviour is questioned)
+
+| Area | What to check |
+|---|---|
+| World | 20x20 farm, forest trail west, village with three homes, mines/exotic unchanged |
+| Tilling | E on "Bare ground" spends 5 energy and creates a plot; plant/harvest works |
+| Build mode | N opens the palette; 1-5 pick; ghost follows the mouse; click places and spends materials |
+| Refusals | path / reserved / off-farm / standing-on-cell refused with a reason; not enough materials is reported |
+| Demolish | X + click frees the footprint and refunds half (floored) |
+| Save v3 | save, quit, load: tilled plots at their cells, buildings restored, starter plots intact |
+| Migration | a version-2 save loads, old seed counts unchanged, plots at starter cells |

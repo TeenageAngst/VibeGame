@@ -1,3 +1,56 @@
+# VibeGame fork — farm-expansion slice notes (2026-12-13)
+
+Branch `farm-expansion`, 21 commits on top of `master` (`e67f933`).
+This slice grows the farm and gives the player somewhere to build: a
+20x20 field, a village west beyond the forest, free tilling, five
+placeable buildings with a mouse-driven build mode, and save v3. The
+owner played the slice and confirmed it working. No new art or videos
+were made beyond the five placeholder building scenes.
+
+## What changed
+
+- **World:** the farm is 20x20 centred on the old 10x10. A forest
+  corridor west (gx -13..-9) leads to a 7x10 village (gx -30..-24) with
+  a dirt path and three static 2x2 village-home footprints. The mines
+  and exotic gate are unchanged. `scripts/Main.World.cs`.
+- **Tilling:** ordinary farm dirt can be tilled into a plot for 5
+  energy (`IsTillableCell` / `TryTill`). Plots are runtime-created with
+  grid positions; the starter six stay at rows 1-2, columns 0-2.
+  `scripts/Main.Plots.cs`.
+- **Buildings:** `BuildingCatalog` defines Well, Workshop, Coop,
+  Blacksmith and Mini datacenter (footprint, solid mask, wood/stone/ore
+  cost, scene path, placeholder interaction). `Main.Buildings.cs`
+  handles validation, material spending, placement, demolition at half
+  refund, and the save hooks. Only solid-mask cells block the player;
+  yard cells reserve the ground. `scripts/BuildingCatalog.cs`,
+  `scripts/Main.Buildings.cs`.
+- **Build mode:** bottom-left palette, mouse-follow ghost, demolish
+  tool and a status line. N opens; 1-5 picks; click places; right
+  click / Esc cancels the tool; Esc closes the mode; X demolishes.
+  WASD still moves and the world keeps ticking.
+  `scripts/Main.BuildMode.cs`.
+- **Targeting:** plots, NPCs, gather nodes, critters, buildings and
+  bare dirt are one scored target list. A building highlights its whole
+  footprint; bare dirt offers "till". `scripts/Main.Targeting.cs`,
+  `scripts/Main.Highlight.cs`.
+- **Save v3:** plots keep `Gx`/`Gy`; a `Buildings` list is added.
+  Version-2 saves migrate: old indexed plots get the starter cells and
+  the building list starts empty. `scripts/SaveData.cs`,
+  `scripts/Main.Menu.Save.cs`.
+- **Final review fixes:** a building saved over the scene spawn cell
+  restores on load (the player-cell refusal is skipped only for
+  restore), and build mode no longer reports success when
+  `SpendMaterials` refuses.
+
+## Left rough (not this slice)
+
+- Buildings have no gameplay effect yet: interacting only prints
+  "not yet operational".
+- Building art is placeholder (simple sprite assemblies in the five
+  scenes).
+- No automated test suite; verification is `dotnet build`, a headless
+  smoke run, and the owner playtest.
+
 # VibeGame fork — fix/ui-pass slice notes (2026-12-09)
 
 Branch `fix/ui-pass`, merged to fork master 2026-12-09 (see
