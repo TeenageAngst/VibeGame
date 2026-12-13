@@ -4,12 +4,12 @@ A small local desktop farming sim built with **Godot 4 + C#**.
 Stardew Valley meets Diablo: farm at home, fight at the edges, and watch
 the farm start to reflect the strange stuff you bring back.
 
-> Branch note: this is the wild-expansion branch, built as a sandbox fork
-> in the Muse VM off `TeenageAngst/VibeGame` @ `d76d57e`. It holds the
-> first wild expansion (farm loop, biomes, NPCs, crafting, automation)
-> plus the second build-out (code split, tier-2 unlock, villager quests,
-> feel pass). Slices were playtested under Xvfb in the VM — see
-> `playtest/PLAYTEST.md`. See "Still needs a real playtest" below.
+> Branch note: this is the `farm-expansion` branch, built as a sandbox
+> fork in the Muse VM off `TeenageAngst/VibeGame`. It carries the wild
+> expansion (farm loop, biomes, NPCs, crafting, automation), the
+> targeting/Android/unified-corn pass, and this slice: a 20x20 farm, a
+> village beyond the forest, free tilling, and five placeable buildings.
+> See `playtest/PLAYTEST.md` and `NOTES.md` for the slice notes.
 
 ## Vision (big picture)
 - Farm-as-home-base: build it up, head out while it keeps ticking, come back to maintain/unlock.
@@ -65,12 +65,32 @@ the farm start to reflect the strange stuff you bring back.
   tamed critter (gold-tinted) walks to the nearest ready plot and
   harvests it, at most once per 10s, and cannot be hit by Space
   swings. Its status shows in the HUD Helper line.
+- **Farm expansion:** the farm is a 20x20 field now (the starter six
+  plots still sit in the old 3x2 block), with a forest trail west to a
+  village of three static homes. The mines and exotic gate are unchanged.
+- **Tilling:** any plain farm-dirt cell can be tilled. Face "Bare
+  ground", press E (5 energy), and a new plot appears there; it plants
+  and harvests exactly like the starter six. Plots remember their grid
+  cell in saves.
+- **Buildings:** five placeable buildings — Well (3 wood, 2 stone),
+  Workshop (4/3), Coop (6/3), Blacksmith (8/6/2 ore), Mini datacenter
+  (5/8/4 ore). Each has a fixed footprint; solid cells block walking,
+  yard cells only reserve the ground. Interactions are inspection only
+  for now. Demolish refunds half the cost (floored).
+- **Build mode:** N toggles the bottom-left palette and a mouse-follow
+  ghost. 1–5 selects a building, left click places, right click or Esc
+  cancels the tool, another Esc closes the mode. X selects demolish.
+  WASD still moves; the world keeps ticking.
+- **Save v3:** tilled plots store their grid cell and standing buildings
+  persist across save/load. Version-2 saves migrate: old indexed plots
+  get the starter positions, and the building list starts empty.
 
 ## Controls
 - Arrows / WASD — move. (Blocked while a full-screen menu or Bram's shop
   is open.)
 - E — act on the highlighted target: talk, shop, plant, harvest, gather,
-  or strike a wild critter. Space is an alias for E.
+  till bare ground, inspect a building, or strike a wild critter. Space
+  is an alias for E.
 - Shift+E — on an empty plot, plant strange corn even while normal corn is
   held. (Without strange corn, nothing is planted and no corn is spent.)
 - V — toggle the target highlight (the ring and action label).
@@ -83,6 +103,9 @@ the farm start to reflect the strange stuff you bring back.
   becomes Ready at once.
 - T — tame the highlighted wild critter, if you carry strange corn
   (consumes 1). One helper at a time.
+- N — build mode: 1–5 pick a building, left click places it, right click
+  or Esc cancels the tool (another Esc closes the mode); X picks the
+  demolish tool (half-cost refund). WASD still moves while building.
 - Space — act on the highlighted target (same as E).
 - Tab — menu (Bag / Craft / Quests / Help). C opens the Craft tab, H the
   Help tab, M the pause menu. Esc closes a panel or pauses; with nothing
@@ -104,15 +127,19 @@ the farm start to reflect the strange stuff you bring back.
 - Automation: taming costs 1 strange corn per critter, one helper at a
   time; helper harvests the nearest ready plot at most once per 10s,
   walks at 120 px/s, cannot be hit by Space swings.
+- Tilling: 5 energy per cell. Buildings: Well 3 wood + 2 stone, Workshop
+  4 + 3, Coop 6 + 3, Blacksmith 8 + 6 + 2 ore, Mini datacenter 5 + 8 + 4
+  ore. Demolition refunds half of each cost, rounded down.
 
 ## Dev notes
 - Engine: Godot 4.7 (.NET/C#)
 - Run: open the project in Godot 4 Mono, then Play.
 - Build: `dotnet build` (after Godot has generated .NET project files/assemblies).
-- Everything is in the single `Main` scene (`scenes/Main.tscn`,
-  `scripts/Main.cs`). Extra plots, the thicket fence, and the critter are
-  built at runtime in `Main.cs` (`BuildPlots`, `BuildThicket`,
-  `BuildCritter`) so the scene file stays small.
+- The game is one `Main` scene (`scenes/Main.tscn`) with the code split
+  into `scripts/Main.*.cs` partials (world, plots, buildings, build mode,
+  targeting, highlight, menu, save, NPCs, critters, crafting). The five
+  building scenes live under `scenes/buildings/`; world decor, plots and
+  critters are still built at runtime so the scene file stays small.
 - Sprites: only files that actually exist in the Kenney isometric miniature
   farm pack (`art/_packs/kenney-isometric-miniature-farm/Isometric/`).
   The player is the animated Porcelain Android from Grab3D's CC0
@@ -120,9 +147,13 @@ the farm start to reflect the strange stuff you bring back.
   `art/_packs/grab3d-character-sprites/`). The critter has no sprite in
   either pack, so it is a dark `Polygon2D` with pale eyes.
 
-## Still needs a real playtest (on a machine with Godot)
-- Open in Godot 4.7 Mono and Play: does it compile, do the six plots
-  appear, does the Android animate in all eight directions, does the
+## Playtest status
+The owner confirmed the farm-expansion slice works (2026-12-13): the
+expanded farm and village, tilling, build mode / placement / demolish,
+and save v3. Regression checks still worth a pass on a machine with
+Godot:
+- Open in Godot 4.7 Mono and Play: does it compile, do the six starter
+  plots appear, does the Android animate in all eight directions, does the
   critter wander, does E/Space strike it, does the strange corn ->
   exotic corn -> Influence chain work end to end?
 - Walk between two plots and face one: does the highlight pick the front
@@ -135,5 +166,8 @@ the farm start to reflect the strange stuff you bring back.
   control ever takes focus).
 - Check the Influence tint reads well and the exotic corn is visibly
   different from normal corn at 0.75 camera zoom.
+- Till a cell, place a building, save, quit and load: plots and buildings
+  should return at their grid cells.
 
-Status: early skeleton with a first wild slice — expect rough edges.
+Status: farm-expansion slice complete and playtested — buildings are
+placement-only for now, and their art is placeholder.

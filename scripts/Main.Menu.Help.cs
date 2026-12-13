@@ -19,6 +19,8 @@ public partial class Main : Node2D
 				"Q — sell corn · B — buy corn (10g) · R — eat corn",
 				"F — eat a meal or preserves · G — fertilise a highlighted growing plot",
 				"T — tame a highlighted critter (feed it a strange corn)",
+				"N — build mode (1–5 pick a building · mouse: place · right-click/Esc: cancel)",
+				"X — demolish a building in build mode (half-cost refund)",
 				"Esc — close a panel, or quit"),
 			MakeSection("Menus",
 				"Tab — menu (Bag / Craft / Quests / Help)",

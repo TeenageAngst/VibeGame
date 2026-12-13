@@ -57,7 +57,7 @@ public partial class Main : Node2D
 	private void UpdateHighlight(double delta)
 	{
 		if (_targetMarker == null || !_highlightEnabled
-			|| _currentTarget == null || _shopOpen)
+			|| _currentTarget == null || _shopOpen || _buildModeOpen)
 		{
 			if (_targetMarker != null) _targetMarker.Visible = false;
 			return;
@@ -67,10 +67,32 @@ public partial class Main : Node2D
 		_targetMarker.Visible = true;
 		_targetMarker.Position = target.GroundPos;
 		_targetLabel.Text = TargetLabel(target, Input.IsKeyPressed(Key.Shift));
+
+		// The ring traces the target's footprint: the four ground corners
+		// of HighlightBounds, mapped through IsoGrid and made marker-local
+		// by subtracting the marker position. For a single-cell target this
+		// is the classic diamond (0,-64) (128,0) (0,64) (-128,0).
+		var bounds = HighlightBounds(target);
+		var min = bounds.Position;
+		var max = bounds.End - Vector2I.One;
+		var markerPos = _targetMarker.Position;
+		var north = IsoGrid.GridToWorld(min.X - 0.5f, min.Y - 0.5f) - markerPos;
+		_targetRing.Points = new Vector2[]
+		{
+			north,
+			IsoGrid.GridToWorld(max.X + 0.5f, min.Y - 0.5f) - markerPos,
+			IsoGrid.GridToWorld(max.X + 0.5f, max.Y + 0.5f) - markerPos,
+			IsoGrid.GridToWorld(min.X - 0.5f, max.Y + 0.5f) - markerPos,
+			north
+		};
+
+		// The building label rides above the footprint's top-most (north)
+		// corner; existing kinds keep their fixed offsets.
 		_targetLabel.Position = target.Kind switch
 		{
 			TargetKind.Npc => new Vector2(-110, -520),
 			TargetKind.Critter => new Vector2(-110, -140),
+			TargetKind.Building => north + new Vector2(-110, -46),
 			_ => new Vector2(-110, -110)
 		};
 
@@ -84,6 +106,35 @@ public partial class Main : Node2D
 		var alpha = 0.55f + 0.25f * Mathf.Sin(_highlightPulse);
 		_targetRing.DefaultColor = new Color(color.R, color.G, color.B, alpha);
 		_targetLabel.AddThemeColorOverride("font_color", color);
+	}
+
+	// The target's footprint in grid cells: one cell for
+	// plots / NPCs / gathers / critters (the cell nearest the target's
+	// ground position), the building's full Width x Depth footprint for
+	// buildings, and the tilled cell for dirt.
+	private Rect2I HighlightBounds(InteractTarget target)
+	{
+		if (target.Kind == TargetKind.Building && target.Building != null)
+		{
+			var def = BuildingCatalog.Get(target.Building.Kind);
+			var min = new Vector2I(int.MaxValue, int.MaxValue);
+			var max = new Vector2I(int.MinValue, int.MinValue);
+			foreach (var cell in def.Cells(target.Building.Origin))
+			{
+				min.X = Mathf.Min(min.X, cell.X);
+				min.Y = Mathf.Min(min.Y, cell.Y);
+				max.X = Mathf.Max(max.X, cell.X);
+				max.Y = Mathf.Max(max.Y, cell.Y);
+			}
+			return new Rect2I(min, max - min + Vector2I.One);
+		}
+		if (target.Kind == TargetKind.Dirt)
+			return new Rect2I(target.Cell, Vector2I.One);
+
+		var grid = IsoGrid.WorldToGrid(target.GroundPos);
+		return new Rect2I(
+			new Vector2I(Mathf.RoundToInt(grid.X), Mathf.RoundToInt(grid.Y)),
+			Vector2I.One);
 	}
 
 	private void ToggleHighlight()

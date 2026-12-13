@@ -84,6 +84,14 @@ public partial class Main : Node2D
 	private readonly HashSet<Vector2I> _groundCells = new();
 	private readonly Dictionary<Vector2I, int> _cellArea = new();
 	private readonly HashSet<Vector2I> _pathCells = new();
+	// Farm expansion: shared occupancy. A reserved cell cannot be
+	// tilled or built on (static decor, plots, every footprint cell of
+	// a standing building); a solid cell also blocks the player
+	// (building solid cells, village homes). Plots reserve but are
+	// never solid. Task 1 stores the contracts only — no call sites yet.
+	private readonly HashSet<Vector2I> _reservedCells = new();
+	private readonly HashSet<Vector2I> _solidCells = new();
+	private bool _buildModeOpen;
 	private readonly List<Critter> _critters = new();
 	private readonly List<GatherNode> _gatherNodes = new();
 	private readonly List<Npc> _npcs = new();
@@ -345,6 +353,7 @@ public partial class Main : Node2D
 		BuildGround();
 		BuildFences();
 		BuildGate();
+		BuildVillageHomes();
 		BuildPlots();
 		BuildThicket();
 		BuildArtShowcase();
@@ -354,6 +363,7 @@ public partial class Main : Node2D
 		BuildDecor();
 		BuildSwingArc();
 		BuildTargetHighlight();
+		BuildBuildModeUi();
 		SyncAllPlots();
 		Flash("Forest lies west, mines north — and something stirs to the south.");
 		ApplyInfluenceVisuals();
@@ -375,6 +385,11 @@ public partial class Main : Node2D
 		}
 
 		HandleMove(delta);
+		// Farm expansion: the build ghost hovers the mouse cell every
+		// frame while build mode is open (UpdateBuildGhost no-ops when
+		// it is closed). After HandleMove so the ghost reads the player's
+		// current cell for the "under the player" placement refusal.
+		UpdateBuildGhost();
 		HandleGrowth(delta);
 		UpdateTarget();
 		UpdateHighlight(delta);
@@ -395,6 +410,17 @@ public partial class Main : Node2D
 
 	public override void _UnhandledInput(InputEvent @event)
 	{
+		// Farm expansion: build mode owns the mouse. Left click
+		// places / demolishes, right click cancels the tool or the
+		// mode. Gated on Playing so a full-screen menu (which has
+		// its own focus-driven mouse handling) never lets stray
+		// clicks place buildings behind it.
+		if (@event is InputEventMouseButton buildButton && _buildModeOpen
+			&& _uiMode == UiMode.Playing)
+		{
+			HandleBuildModeMouse(buildButton);
+			return;
+		}
 		if (@event is not InputEventKey key || !key.Pressed || key.Echo) return;
 		var code = key.Keycode;
 
@@ -404,6 +430,16 @@ public partial class Main : Node2D
 		if (_uiMode != UiMode.Playing)
 		{
 			HandleMenuKey(code);
+			return;
+		}
+
+		// Farm expansion: while build mode is open it owns every key
+		// (Esc closes/de-selects, N closes, X picks demolish, 1..5
+		// select a catalog entry). The farm keys below — E/R/Q/B/F/
+		// G/T/V/Space — must not fire while building.
+		if (_buildModeOpen)
+		{
+			HandleBuildModeKey(code);
 			return;
 		}
 
@@ -435,6 +471,17 @@ public partial class Main : Node2D
 		if (_talkingNpc != null)
 		{
 			if (code == Key.E) AdvanceDialogue();
+			return;
+		}
+
+		// Farm expansion: N opens build mode — only while playing
+		// and the world is not frozen. (Every menu mode already
+		// returned above, so this point is playing; the guard keeps
+		// the rule explicit.) N while build mode is open was handled
+		// by HandleBuildModeKey above, so it closes there.
+		if (code == Key.N && !WorldFrozen)
+		{
+			OpenBuildMode();
 			return;
 		}
 
@@ -491,18 +538,34 @@ public partial class Main : Node2D
 		{
 			PlayFacingAnimation(false);
 		}
+		// Capture the position BEFORE MoveAndSlide(): the player is a
+		// CharacterBody2D with no world StaticBody2D colliders, so
+		// MoveAndSlide integrates the full velocity*dt every frame and
+		// the solid-cell restore below must assign back to the
+		// pre-move position (capturing after the move would restore
+		// the position to itself — a no-op — and the player would
+		// tunnel through solid cells).
+		var beforeMove = _player.Position;
 		_player.MoveAndSlide();
 
 		// World bounds: clamp the player inside the walkable union so
 		// they can never walk off into the void.
 		var attempted = IsoGrid.WorldToGrid(_player.Position);
 		var clamped = ClampToWalkable(attempted);
+		var targetCell = new Vector2I(
+			Mathf.RoundToInt(clamped.X), Mathf.RoundToInt(clamped.Y));
+		if (IsSolidBlockedCell(targetCell))
+		{
+			_player.Position = beforeMove;
+			_player.Velocity = Vector2.Zero;
+			return; // stay where we were; do not snap into the building
+		}
 		_player.Position = IsoGrid.GridToWorld(clamped.X, clamped.Y);
 
 		// Pushing on the locked exotic gate: say why, throttled so it
 		// does not spam the status line every frame.
 		if (!ExoticGateOpen() && _gateFlashTimer <= 0
-			&& attempted.Y > 6.5f && attempted.X >= 0.5f && attempted.X <= 2.5f
+			&& attempted.Y > 11.5f && attempted.X >= 0.5f && attempted.X <= 2.5f
 			&& dir.Y > 0)
 		{
 			Flash("A strange stillness bars the way south. The farm must change first (Influence 25).");
@@ -649,5 +712,29 @@ public partial class Main : Node2D
 		_energy -= amount;
 		return true;
 	}
+
+	// Farm expansion: shared occupancy helpers. Callers reserve a cell
+	// to keep it clear of tilling and building; blocking additionally
+	// stops the player. Unblocking is the demolition/release path and
+	// drops the cell from both sets.
+	private void ReserveCell(Vector2I cell) => _reservedCells.Add(cell);
+
+	private void ReleaseCell(Vector2I cell) => _reservedCells.Remove(cell);
+
+	private bool IsCellReserved(Vector2I cell) => _reservedCells.Contains(cell);
+
+	private void BlockCell(Vector2I cell)
+	{
+		_reservedCells.Add(cell);
+		_solidCells.Add(cell);
+	}
+
+	private void UnblockCell(Vector2I cell)
+	{
+		_solidCells.Remove(cell);
+		_reservedCells.Remove(cell);
+	}
+
+	private bool IsSolidBlockedCell(Vector2I cell) => _solidCells.Contains(cell);
 
 }

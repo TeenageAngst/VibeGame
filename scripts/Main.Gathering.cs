@@ -26,16 +26,16 @@ public partial class Main : Node2D
 		// Exotic: starblooms — the rare plant, gathered for strange
 		// corn, feeding the strange-corn / exotic-corn / Influence
 		// chain without needing a critter kill.
-		AddGatherNode(-8, 0, _texPlanks, Colors.White, "wood", "wood");
-		AddGatherNode(-10, 3, _texPlanks, Colors.White, "wood", "wood");
-		AddGatherNode(-7, 4, _texHay, new Color(0.35f, 0.65f, 0.3f), "berries", "berries");
-		AddGatherNode(-9, -1, _texHay, new Color(0.35f, 0.65f, 0.3f), "berries", "berries");
-		AddGatherNode(0, -8, _texHayBales, new Color(0.55f, 0.55f, 0.6f), "stone", "stone");
-		AddGatherNode(-1, -11, _texHayBales, new Color(0.55f, 0.55f, 0.6f), "stone", "stone");
-		AddGatherNode(4, -10, _texCrate, new Color(0.75f, 0.7f, 0.55f), "ore", "ore");
-		AddGatherNode(0, 11, _texExoticPlant, Colors.White, "starbloom", "a rare starbloom");
-		AddGatherNode(3, 13, _texExoticPlant, Colors.White, "starbloom", "a rare starbloom");
-		AddGatherNode(1, 15, _texExoticPlant, Colors.White, "starbloom", "a rare starbloom");
+		AddGatherNode(-16, 0, _texPlanks, Colors.White, "wood", "wood");
+		AddGatherNode(-18, 3, _texPlanks, Colors.White, "wood", "wood");
+		AddGatherNode(-15, 4, _texHay, new Color(0.35f, 0.65f, 0.3f), "berries", "berries");
+		AddGatherNode(-17, -1, _texHay, new Color(0.35f, 0.65f, 0.3f), "berries", "berries");
+		AddGatherNode(0, -14, _texHayBales, new Color(0.55f, 0.55f, 0.6f), "stone", "stone");
+		AddGatherNode(-1, -17, _texHayBales, new Color(0.55f, 0.55f, 0.6f), "stone", "stone");
+		AddGatherNode(4, -16, _texCrate, new Color(0.75f, 0.7f, 0.55f), "ore", "ore");
+		AddGatherNode(0, 17, _texExoticPlant, Colors.White, "starbloom", "a rare starbloom");
+		AddGatherNode(3, 19, _texExoticPlant, Colors.White, "starbloom", "a rare starbloom");
+		AddGatherNode(1, 21, _texExoticPlant, Colors.White, "starbloom", "a rare starbloom");
 	}
 
 	private void AddGatherNode(int gx, int gy, Texture2D texture, Color modulate,
