@@ -100,6 +100,14 @@ own and fails in isolation. Rolls are cheap — passes are the cheap half.
   exercised with that fixture; queue-failure text surfacing covers it.
 - `patch_composite.py` assumes donor and target on the same iso plane (no shear);
   anything else is `warp_patch.py` territory.
+- **Masked-fill mottle is MID-FREQUENCY** (10-30px blobs, not speckle): a median
+  kernel can't catch it, a grey-key blur also catches desaturated wood and stone,
+  and a flat shadow fill becomes a black slab (rule 4). There is no deterministic
+  despeckle in the kit — accept it as painterly shadow after the 256px check, or
+  re-roll geometry with a tighter mask (less invented jamb, less mottle).
+- **A state roll can half-fail:** one leaf of a double door came back missing while
+  the other opened clean. Verify the STATE per feature, not just preserve numbers;
+  one symmetry-pinned reseed retry is the sanctioned move.
 
 ## Case study: Workshop open door, v1->v6
 

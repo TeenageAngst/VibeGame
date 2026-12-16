@@ -76,4 +76,28 @@ from canon; each view re-anchors on its predecessor, so hop depth stays 1).
 
 ## Open-door variant (playbook practice run)
 
-Pending: multi-pass chain on G1's double doors once the turnaround set is signed off.
+Chain per `comfy_tools_export/MULTI_PASS_PLAYBOOK.md`, on G1's double doors.
+
+- **geo1** `barn-opendoor-geo1.png` — first geometry roll: right leaf open and clean,
+  LEFT LEAF MISSING (doorway showed interior + smear column). Preserved contract
+  0.00/255. One reseed retry allowed by the rules; taken.
+- **geo2** `barn-opendoor-geo2.png` — retry with symmetry pinned ("two open leaves,
+  one per side, neither disappears"): BOTH leaves open, correct weathered material
+  and black iron. Materials already on-palette, so the donor-warp pass was SKIPPED
+  (warp is for drifted materials). Smear halo + threshold mottle remained.
+- **v1** `barn-opendoor-v1.png` — CURRENT CANDIDATE — one luminance-keyed crush over
+  the doorway ring (T=105, F=0.30): leaf wood (mid-lum, brown) untouched, bright
+  mottle crushed. Verified 0.00/255, 0 leaks vs geo2. 256px check: clean open doors.
+- **Failed cleanups, archived with reasons** (the mottle is MID-FREQUENCY blobs,
+  10-30px, which defeats every despeckle move in the kit):
+  - `v2-failed`: grey-key blur (max-min<18) also caught desaturated leaf wood and
+    foundation stones -> milky leaves, blurred stones.
+  - `v3-failed`: median-9 kernel smaller than the blobs -> mottle survived untouched.
+  - `v4-failed`: flat shadow fill (rule-4 slab risk materialized) -> black cardboard
+    frame around the doorway, worse than mottle.
+- **Known nits at full zoom (v1):** mottle bands at the jambs/top/threshold read as
+  painterly shadow at 256px but visible at 4x; black illustrative outline around the
+  leaves (model linework). Logged per rule 8: invisible at shipping scale.
+- **If the mottle ever must die:** the only untried move is a geometry re-roll with a
+  TIGHTER mask (less invented jamb = less mottle), accepting closed-door remnant risk
+  outside the mask; or manual painting outside the toolkit.
