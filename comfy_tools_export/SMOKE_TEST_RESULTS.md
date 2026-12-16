@@ -56,7 +56,27 @@ and inspection plus DryRun is sufficient evidence for a guard that was just
 added. **Bug found and fixed here:** the DryRun summary said "node 46
 injected" while node 47 does the capping — message now truthful per rule 7.
 
-## Open judgment calls (Darnell's, not ours)
+## Addendum (same day): make_mask.ps1 polygon/union modes were both broken
+
+Found while building the open-door mask. Two symptoms, one root cause:
+
+- `-Shape polygon` crashed: `AddPolygon ... "Parameter is not valid"`.
+- `-Polygons` (union mode) silently drew nothing.
+
+Root cause: PowerShell variables are case-insensitive, so the internal
+accumulator `$polygons` was the SAME variable as the `[string]$Polygons`
+parameter. The param's string type constraint coerced every assignment:
+`$polygons = @()` wiped the caller's `-Polygons` value to `''` *before* the
+`if ($Polygons)` check (union mode dead), and `''.Count -gt 0` pushed every
+single-polygon run into the union branch, which then called `AddPolygon` with
+an empty point array (crash). Predates the review commit (present in 4c765e5);
+masks previously produced with `-Points` must have been made before the typed
+param or by another path — either way, both modes are fixed and verified now:
+polygon run + union run (2 polygons) both save correctly. Fix: renamed the
+accumulator to `$unionPolys` with a comment explaining the trap.
+
+This also retroactively qualifies smoke item 1's toolchain: the edit graph was
+fine, but the mask that fed it had to be regenerated with the fixed script.
 
 1. Multi-MB raw/candidate PNGs in git: keep, LFS, or prune archive rolls?
 2. AGENTS.md dark-fantasy/Diablo direction superseding earlier cheery direction:
