@@ -33,5 +33,27 @@ __pycache__/
 
 # Character reference material (copyrighted Blizzard/Overwatch assets - never commit)
 # and generated sheets derived from them. Placeholders/READMEs may still be added.
+# Directory-wide rule so pose subdirs (tracer-athletic-poses/ etc.) can't slip past.
 art/characters/refs/
-art/characters/sheets/*.png
+art/characters/sheets/*
+!art/characters/sheets/README.md
+
+# Reference material at any level (copyrighted sources)
+art/**/refs/
+
+# Generated art cruft - regenerable ComfyUI rolls, scratch work, verification
+# previews, and superseded rolls never enter git. Final assets live in views/
+# and _generated/clean/ only.
+art/**/raw/
+art/**/_scratch/
+_preview*.png
+*-superseded*.png
+_check-*.png
+_zoom-*.png
+*.log
+*.zip
+
+# ComfyUI export: generated content stays local; the toolkit scripts are code.
+comfy_tools_export/*
+!comfy_tools_export/*.py
+!comfy_tools_export/*.ps1
