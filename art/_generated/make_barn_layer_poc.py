@@ -14,17 +14,20 @@ The paste boundary hides UNDER the overlay; no composite seam touches canon.
 Usage:
   py make_barn_layer_poc.py <closed_roll.png> <open_roll.png>
 """
+import os
 import sys
 
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, r"D:\VibeGame\art\_generated")
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 from cleanup import key_out  # chroma key ramp + despill
 
-BASE = r"D:\VibeGame\art\_generated\candidates\barn-layer-base.png"
-OUT_CLOSED = r"D:\VibeGame\art\_generated\candidates\barn-layered-closed.png"
-OUT_OPEN = r"D:\VibeGame\art\_generated\candidates\barn-layered-open.png"
+CAND = os.path.join(HERE, "candidates")
+BASE = os.path.join(CAND, "barn-layer-base.png")
+OUT_CLOSED = os.path.join(CAND, "barn-layered-closed.png")
+OUT_OPEN = os.path.join(CAND, "barn-layered-open.png")
 
 CANVAS = 2048
 
@@ -133,9 +136,9 @@ def main():
     # review zooms
     for path in (OUT_CLOSED, OUT_OPEN):
         im = Image.open(path)
-        tag = path.split("\\")[-1].replace("barn-layered-", "").replace(".png", "")
+        tag = os.path.basename(path).replace("barn-layered-", "").replace(".png", "")
         im.crop((1100, 1050, 2048, 1998)).resize((1232, 1232), Image.LANCZOS).save(
-            rf"D:\VibeGame\art\_generated\candidates\_barn-layer-{tag}-zoom.png")
+            os.path.join(CAND, f"_barn-layer-{tag}-zoom.png"))
     print("zooms saved")
 
 
