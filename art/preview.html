@@ -21,12 +21,20 @@
   <img class="sheet tall" src="_preview-crop-ladders.png" alt="crop ladders contact sheet">
   <div class="cap">objects/raw/comfy-crop-*-ladder-*.png — each row is one crop's four growth stages left-to-right, split from a single 16:9 roll so plant geometry stays consistent by construction. Corn &amp; tomato &amp; wheat on 1 roll; pumpkin/potato/sunflower on 2 (fruit-progression re-rolls); strange-corn on 3 (glow confined to plant surfaces); starbloom on 1. Stage sprites in objects/raw/comfy-crop-&lt;crop&gt;-stage1..4.png.</div>
 
-  <h2>Fence pieces (Cute baseline) — post / rail / corner / gate closed / gate open</h2>
-  <img class="sheet" src="_preview-fences.png" alt="fence pieces contact sheet">
-  <div class="cap">objects/raw/comfy-fence-*.png — matching honey-wood Cute set. Owner approved the look but flagged 3 pieces; rail/corner/gate-open are RE-ROLLING now to match the post + gate-closed anchors (square chamfer posts, 1 rail per span, no picket stubs). Sheet rebuilds when the re-rolls land.</div>
-
   <h2>Corn growth stages — fitted 256×512 frames (WIRED into plots)</h2>
   <img class="sheet" src="_generated/clean/_preview-comfy-corn-stages.png" alt="corn fitted stages">
   <div class="cap">_generated/clean/comfy-crop-corn-stage1..4.png — the approved corn ladder sprites fitted bottom-center, feet@y=480, into 256×512 frames with a single shared down-scale to the Kenney corn's on-screen footprint (~210px grown). In-game a corn plot steps sprout → young → cobbing → grown over the unchanged 5s timer, then holds grown until harvested. Strange corn keeps its purple double textures.</div>
+
+  <h2>Comfy fence set — fitted frames + composited L-corners (WIRED)</h2>
+  <img class="sheet" src="_generated/clean/_preview-comfy-fences.png" alt="composited fence corners contact sheet">
+  <div class="cap">_generated/clean/comfy-fence-{rail,rail-mirrored,corner,corner-top,corner-right,corner-left}.png — rails/gates keyed + fit from the approved rolls (art/_scripts/fit_fence.py); the four corner frames are composited from the rail + post pieces only (art/_scripts/make_corner.py): one apex post at the rail-line crossing plus one beam arm per missing edge, each arm's far post landing pixel-exactly on the neighbouring rail's post. Wired: straight runs keep the slope-matched rails; a cell missing two diagonal neighbours takes ONE corner (top/right/left/bottom by missing pair).</div>
+  <img class="sheet tall" src="_generated/clean/_preview-fence-corner-joins.png" alt="fence corner joins mockup">
+  <div class="cap">In-pipeline mockup — real placement math (GridToWorld + TileOffset) over real ground tiles: the ring closes with clean L-corners at all four ring corners, no X-crossing; straight runs and gates unchanged from the approved round. Every join is a SINGLE post: the corner apex is one post and each arm tip lands pixel-exactly on the neighbouring rail's post.</div>
+  <img class="sheet" src="_generated/clean/_preview-fence-run-join.png" alt="straight run join zoom">
+  <div class="cap">Straight run join zoom: SINGLE shared post — art/_scripts/retfit_rail_joins.py re-fitted the rail so its posts sit exactly one cell step (128px) apart, moved along the foot-slope so the -0.487 iso slope and post height survive; consecutive rails' join posts now land pixel-exactly on each other, so a join shows ONE post with both beams meeting it, like real farm panels. The corner arms re-anchored onto the same post spots.</div>
+
+  <h2>Ground v1/v2 alternation pairs (WIRED as checkerboard)</h2>
+  <img class="sheet" src="_generated/clean/_preview-ground-v1v2-pairs.png" alt="v1 vs v2 ground tile pairs">
+  <div class="cap">Left = v1 keeper, right = v2 alternation (art/terrain/views, read-only). Wired: each ground cell takes variant (gx+gy)%2 from the [family, terrain, variant] bank, so adjacent same-type tiles differ; 12 of 16 banked pairs have a v2 (farm/path/forest/mine × cute/fantasy/diablo/scifi minus fantasy-farm-dirt, fantasy-forest-floor, scifi-forest-floor, scifi-mine-stone) and those 4 fall back to v1. The parity is stored per tile, so a tier-up swaps family but keeps the v1/v2 pattern stable.</div>
 </body>
 </html>
