@@ -93,6 +93,11 @@ the state-static wall above the doorway -> deterministic darken for the doorway 
 - **v2 `workshop-v1-opendoor-v2.png`** — leaf bottom raised ~30px clear of the stones
   (bottom strip restored from canon donor; stones are state-static), interior darkened
   with a vertical depth gradient. Zero rolls; fully deterministic over roll 1.
+- **v3 `workshop-v1-opendoor-v3.png` — CURRENT CANDIDATE** — edge cleanup: the smooth
+  grey donor-frame band along the leaf's left edge (read as a pale outline against the
+  mottled interior) darkened to interior level with a feathered polygon pass, plus the
+  bottom-left corner bleed. Verified 0.00/255, 0 leaks vs v2. Remaining nit: tan smudge
+  at the top of the warm edge-strip (right side), invisible at sprite scale.
 - Failed attempts archived, not shipped: `roll2`/`roll3` (material reference reproduced
   the reference's CLOSED state against explicit instructions — see LESSONS),
   `passA`/`passA2` (leaf recolour drifted lighter/green), `passC-failed` (smear mask
