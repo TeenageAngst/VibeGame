@@ -93,11 +93,17 @@ the state-static wall above the doorway -> deterministic darken for the doorway 
 - **v2 `workshop-v1-opendoor-v2.png`** — leaf bottom raised ~30px clear of the stones
   (bottom strip restored from canon donor; stones are state-static), interior darkened
   with a vertical depth gradient. Zero rolls; fully deterministic over roll 1.
-- **v3 `workshop-v1-opendoor-v3.png` — CURRENT CANDIDATE** — edge cleanup: the smooth
-  grey donor-frame band along the leaf's left edge (read as a pale outline against the
-  mottled interior) darkened to interior level with a feathered polygon pass, plus the
-  bottom-left corner bleed. Verified 0.00/255, 0 leaks vs v2. Remaining nit: tan smudge
-  at the top of the warm edge-strip (right side), invisible at sprite scale.
+- **v3 `workshop-v1-opendoor-v3.png`** — edge cleanup: the smooth grey donor-frame band
+  along the leaf's left edge (read as a pale outline against the mottled interior)
+  darkened to interior level with a feathered polygon pass, plus the bottom-left corner
+  bleed. Verified 0.00/255, 0 leaks vs v2.
+- **v4/v5 `workshop-v1-opendoor-v5.png` — CURRENT CANDIDATE** — wrong-side glow strip
+  removed (owner: "has to go"; physically wrong too - hinge-side edge can't catch the
+  lantern, the lit edge belongs on the free edge). v4: luminance-keyed crush of the
+  bright strip. v5: hinge-jamb gap crushed to shadow level, canon donor restores the
+  static wall texture right of the gap, top smudge keyed out. Verified 0.00/255, 0
+  leaks vs v4. 256px check: door reads as a clean dark open doorway, no bright band.
+  (v4 archived as `workshop-v1-opendoor-v4.png`, intermediate.)
 - Failed attempts archived, not shipped: `roll2`/`roll3` (material reference reproduced
   the reference's CLOSED state against explicit instructions — see LESSONS),
   `passA`/`passA2` (leaf recolour drifted lighter/green), `passC-failed` (smear mask
