@@ -97,13 +97,18 @@ the state-static wall above the doorway -> deterministic darken for the doorway 
   along the leaf's left edge (read as a pale outline against the mottled interior)
   darkened to interior level with a feathered polygon pass, plus the bottom-left corner
   bleed. Verified 0.00/255, 0 leaks vs v2.
-- **v4/v5 `workshop-v1-opendoor-v5.png` — CURRENT CANDIDATE** — wrong-side glow strip
-  removed (owner: "has to go"; physically wrong too - hinge-side edge can't catch the
-  lantern, the lit edge belongs on the free edge). v4: luminance-keyed crush of the
-  bright strip. v5: hinge-jamb gap crushed to shadow level, canon donor restores the
-  static wall texture right of the gap, top smudge keyed out. Verified 0.00/255, 0
-  leaks vs v4. 256px check: door reads as a clean dark open doorway, no bright band.
-  (v4 archived as `workshop-v1-opendoor-v4.png`, intermediate.)
+- **v4/v5** — wrong-side glow strip removed (owner: "has to go"; physically wrong too -
+  hinge-side edge can't catch the lantern, the lit edge belongs on the free edge). v4:
+  luminance-keyed crush of the bright strip. v5: hinge-jamb gap crushed to shadow
+  level, canon donor restores the static wall texture right of the gap, top smudge
+  keyed out. (Intermediates archived as `...-v4.png`, `...-v5.png`.)
+- **v6 `workshop-v1-opendoor-v6.png` — CURRENT CANDIDATE** — owner flagged the crushed
+  gap as "the dark part kinda sticks out": at 4x it was a textureless near-black slab
+  with hard vertical edges bleeding onto the stones. Fix: canon door-right-edge strip
+  (planks + frame post) donor-patched into the gap and gently gradient-darkened (0.55
+  to 0.40, grain preserved) so it reads as the hinge-side frame post in shadow - which
+  is what is physically there when the leaf swings open - plus canon donor restores the
+  smeared stone tops. Verified 0.00/255, 0 leaks vs v5. 256px check clean.
 - Failed attempts archived, not shipped: `roll2`/`roll3` (material reference reproduced
   the reference's CLOSED state against explicit instructions — see LESSONS),
   `passA`/`passA2` (leaf recolour drifted lighter/green), `passC-failed` (smear mask
