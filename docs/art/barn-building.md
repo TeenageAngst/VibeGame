@@ -96,13 +96,24 @@ Chain per `comfy_tools_export/MULTI_PASS_PLAYBOOK.md`, on G1's double doors.
   not sell 3D projection (void too black, thickness strips read as poles, top
   highlight as scratches) - it read as a closed door. Lesson: deterministic assembly
   cleans edges but cannot invent projection lighting; the hybrid below keeps both.
-- **v6** `barn-opendoor-v6.png` — CURRENT CANDIDATE — hybrid: geo2's convincing open
+- **v6** `barn-opendoor-v6.png` — hybrid: geo2's convincing open
   state (geometry, interior, lighting) + v1's halo crush + BOTH LEAVES REPLACED with
   clean canon-texture warps on the same quads grown 6px (feather 3), so geo2's ink
   outlines fall inside the warp alpha and the canon's own painterly door edges sit at
   the leaf borders; median patch removed the residual ink sliver at the left leaf
   edge. Verified 0.00/255, 0 leaks vs geo2 (union mask). 256px clean; leaf edges are
-  feathered canon wood, no ink.
+  feathered canon wood, no ink. Owner after zoom review: "eh it's f- it's up" - the
+  halo band and stone-showthrough persisted around the mask boundary. Superseded by v7.
+- **v7** `barn-opendoor-v7-maskless.png` - CURRENT CANDIDATE - MASKLESS hop from
+  canon (seed 991730352940), positive edge wording ("soft painterly edges that
+  blend gently into the surrounding wall", symmetry pinned, both leaves open ~60,
+  warm interior glow). Whole canvas re-decodes, so there is NO mask boundary for
+  artifacts to live at: zero ink, zero halo, zero crush bands; right leaf
+  protrudes past the silhouette (correct for swung-open). Drift vs canon OUTSIDE
+  the door zone: mean |diff| 11.08/255, p99 65, 36% of px >8 - the building is
+  fully re-decoded. Fine as a STANDALONE variant; pops against closed canon as a
+  state-swap pair. Interior came out lit rather than unlit (stylistic deviation,
+  owner's call). Keyed bg green ~[3,124,0] corners - flood_bg keying path applies.
 - **Failed cleanups, archived with reasons** (the mottle is MID-FREQUENCY blobs,
   10-30px, which defeats every despeckle move in the kit):
   - `v2-failed`: grey-key blur (max-min<18) also caught desaturated leaf wood and
