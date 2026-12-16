@@ -79,6 +79,27 @@ deltas that draw new content; unwanted structured features get re-rolled.
   door to L1 and shutters to L2; missing openings are painterly licence, not canon.
 - v4alt's door on G2 is off-canon and rejected.
 
+## Open-door variants (candidates, 2026-12-15)
+
+L1's door opened, built as a multi-pass chain (state from source, materials from donor;
+see LESSONS "state changes need the state in the SOURCE"). Every step mask_verify'd at
+0.00/255 preserve. Chain: gen geometry roll (`workshop-v1-opendoor-roll1.png`) ->
+kit-door donor warped onto the open-leaf quad (`warp_patch.py`) -> canon donor patch for
+the state-static wall above the doorway -> deterministic darken for the doorway interior.
+
+- **v1 `workshop-v1-opendoor-final.png` — LOCKED as candidate** (owner 2026-12-15:
+  "looks very close"). Owner notes: leaf must clear the foundation stones at the bottom;
+  interior wants more shading. Both addressed in v2; v1 kept as the approved baseline.
+- **v2 `workshop-v1-opendoor-v2.png`** — leaf bottom raised ~30px clear of the stones
+  (bottom strip restored from canon donor; stones are state-static), interior darkened
+  with a vertical depth gradient. Zero rolls; fully deterministic over roll 1.
+- Failed attempts archived, not shipped: `roll2`/`roll3` (material reference reproduced
+  the reference's CLOSED state against explicit instructions — see LESSONS),
+  `passA`/`passA2` (leaf recolour drifted lighter/green), `passC-failed` (smear mask
+  overlapped the warped leaf).
+- Known nits at full zoom (both versions): faint pale outline along the leaf's left edge,
+  tan smudge at the top of the warm edge-strip. Negligible at 256px sprite scale.
+
 ## Next steps (pending owner approval)
 
 1. Cut view 1 into the 256x512 sprite contract (keyed view already saved).
