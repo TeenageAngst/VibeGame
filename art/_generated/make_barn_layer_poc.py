@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Proof of concept: LAYERED door system for the barn.
+"""Proof of concept: LAYERED door system for the barn (warp placement).
 
-Architecture being proven:
-  base   = canon with the doorway cleared to a dark void (one-time edit)
-  overlay = door-unit sprites (closed pair / open pair) rolled standalone on
-            green, keyed to RGBA, pasted over the void
-  swap   = same base + different overlay -> closed/open states that share a
-            pixel-identical building.
+Architecture:
+  base    = canon with the doorway cleared to a dark void (one-time edit)
+  overlay = door-unit sprites rolled standalone on green, keyed to RGBA, then
+            PERSPECTIVE-WARPED onto the canon door quad so the door plane
+            matches the barn's wall plane exactly (scale-fit left the sprite
+            on its own tilted plane - owner rejected that)
+  swap    = same base + different overlay
 
-The paste boundary is hidden UNDER the overlay: the base void is grown 14px
-beyond the door quad, the overlay lands on top with its own (keyed) edges.
-No composite seam ever touches canon pixels.
+The paste boundary hides UNDER the overlay; no composite seam touches canon.
 
 Usage:
   py make_barn_layer_poc.py <closed_roll.png> <open_roll.png>
@@ -27,12 +26,24 @@ BASE = r"D:\VibeGame\art\_generated\candidates\barn-layer-base.png"
 OUT_CLOSED = r"D:\VibeGame\art\_generated\candidates\barn-layered-closed.png"
 OUT_OPEN = r"D:\VibeGame\art\_generated\candidates\barn-layered-open.png"
 
-# door quad grown 14px (matches the base void quad) - overlay target box
-QUAD = [(1266, 1351), (1759, 1277), (1765, 1697), (1271, 1854)]
+CANVAS = 2048
+
+# canon door quad grown 14px = the void; overlays must cover it fully
+VOID = [(1266, 1351), (1759, 1277), (1765, 1697), (1271, 1854)]
+
+
+def find_coeffs(src_quad, dst_quad):
+    """Coefficients mapping DST -> SRC (same solve as comfy_tools_export/warp_patch.py)."""
+    mat, vec = [], []
+    for (dx, dy), (sx, sy) in zip(dst_quad, src_quad):
+        mat.append([dx, dy, 1, 0, 0, 0, -dx * sx, -dy * sx])
+        vec.append(sx)
+        mat.append([0, 0, 0, dx, dy, 1, -dx * sy, -dy * sy])
+        vec.append(sy)
+    return np.linalg.solve(np.array(mat, dtype=np.float64), np.array(vec, dtype=np.float64))
 
 
 def key_sprite(path):
-    """Key a standalone green-background roll to a cropped RGBA sprite."""
     rgb = np.array(Image.open(path).convert("RGB"))
     rgba = key_out(rgb)
     r = rgb[:, :, 0].astype(np.int16)
@@ -40,35 +51,29 @@ def key_sprite(path):
     b = rgb[:, :, 2].astype(np.int16)
     dom = g - np.maximum(r, b)
     rgba[:, :, 3] = np.where(dom > 115, 0, rgba[:, :, 3]).astype(np.uint8)
-    # crop to the opaque bbox with a small margin
-    alpha = rgba[:, :, 3]
-    ys, xs = np.where(alpha > 8)
-    if len(ys) == 0:
-        raise SystemExit(f"{path}: keyed sprite is empty - keying failed")
-    y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
-    m = 6
-    y0, y1 = max(0, y0 - m), min(rgba.shape[0] - 1, y1 + m)
-    x0, x1 = max(0, x0 - m), min(rgba.shape[1] - 1, x1 + m)
-    return Image.fromarray(rgba[y0 : y1 + 1, x0 : x1 + 1])
+    return rgba
 
 
-def place(base, sprite):
-    """Cover-fit the sprite onto the door target box (scale = max of width/height
-    ratios so the overlay ALWAYS covers the void; overhang spills onto the wall,
-    which is fine - the door unit is the top layer and carries its own frame)
-    and alpha-composite centered on the quad."""
-    xs = [p[0] for p in QUAD]
-    ys = [p[1] for p in QUAD]
-    box = (min(xs), min(ys), max(xs), max(ys))
-    bw, bh = box[2] - box[0], box[3] - box[1]
-    scale = max(bw / sprite.width, bh / sprite.height)   # cover-fit
-    tw, th = round(sprite.width * scale), round(sprite.height * scale)
-    spr = sprite.resize((tw, th), Image.LANCZOS)
-    cx = (box[0] + box[2]) // 2
-    cy = (box[1] + box[3]) // 2
+def warp_to_canvas(rgba, src_quad):
+    """Perspective-warp the keyed sprite so src_quad lands on VOID, on a full
+    2048x2048 canvas. Alpha rides along; bicubic ringing on alpha is clipped."""
+    coeffs = tuple(find_coeffs(src_quad, VOID))
+    spr = Image.fromarray(rgba, "RGBA")
+    warped = np.array(
+        spr.transform((CANVAS, CANVAS), Image.Transform.PERSPECTIVE, coeffs,
+                      resample=Image.Resampling.BICUBIC), dtype=np.int16)
+    warped[:, :, 3] = np.clip(warped[:, :, 3], 0, 255)
+    # despill residual green fringe on semi-transparent edge pixels
+    r, g, b = warped[:, :, 0], warped[:, :, 1], warped[:, :, 2]
+    fringe = (warped[:, :, 3] > 0) & ((g - np.maximum(r, b)) > 10)
+    warped[:, :, 1] = np.where(fringe, np.maximum(r, b) + 8, g)
+    return np.clip(warped, 0, 255).astype(np.uint8)
+
+
+def composite(base, warped_rgba):
     out = base.convert("RGBA")
-    out.alpha_composite(spr, (cx - tw // 2, cy - th // 2))
-    return out.convert("RGB"), (cx - tw // 2, cy - th // 2, tw, th)
+    out.alpha_composite(Image.fromarray(warped_rgba, "RGBA"))
+    return out.convert("RGB")
 
 
 def main():
@@ -76,21 +81,38 @@ def main():
         raise SystemExit(__doc__)
     base = Image.open(BASE).convert("RGB")
 
-    for path, out in ((sys.argv[1], OUT_CLOSED), (sys.argv[2], OUT_OPEN)):
-        spr = key_sprite(path)
-        print(f"{path}: keyed sprite {spr.width}x{spr.height}")
-        img, (px, py, pw, ph) = place(base, spr)
-        img.save(out)
-        print(f"  placed at ({px},{py}) size {pw}x{ph} -> {out}")
-        img.resize((256, 256), Image.LANCZOS).save(
-            out.replace(".png", "-256.png"))
+    # closed: outer silhouette corners of the door unit (measured off the keyed
+    # alpha: extrema of x+y and x-y on the rotated rectangle)
+    closed_rgba = key_sprite(sys.argv[1])
+    closed_warped = warp_to_canvas(closed_rgba, [(432, 112), (1652, 276),
+                                                 (1471, 1978), (528, 1574)])
+    img = composite(base, closed_warped)
+    img.save(OUT_CLOSED)
+    img.resize((256, 256), Image.LANCZOS).save(OUT_CLOSED.replace(".png", "-256.png"))
+    print("closed ->", OUT_CLOSED)
 
-    # door-region zooms for the review tab
-    for out in (OUT_CLOSED, OUT_OPEN):
-        im = Image.open(out)
-        tag = "closed" if "closed" in out else "open"
-        im.crop((1150, 1150, 2048, 1950)).resize(
-            (1347, 1200), Image.LANCZOS).save(
+    # open: variant B (whole silhouette mapped onto the void quad) won review -
+    # frame lands on the doorway, right leaf protrudes past the wall corner
+    # (correct for swung-open), proportions match the closed state. Variant A
+    # (frame-ring only) oversized the unit and stranded the left leaf; archived.
+    open_rgba = key_sprite(sys.argv[2])
+    variants = {
+        "B-full": [(742, 253), (1503, 604), (1503, 1682), (527, 1615)],
+        "A-frame": [(742, 253), (1503, 604), (1503, 1682), (860, 1380)],
+    }
+    for tag, sq in variants.items():
+        warped = warp_to_canvas(open_rgba, sq)
+        img = composite(base, warped)
+        path = OUT_OPEN if tag == "B-full" else OUT_OPEN.replace(".png", f"-{tag}.png")
+        img.save(path)
+        img.resize((256, 256), Image.LANCZOS).save(path.replace(".png", "-256.png"))
+        print(f"open {tag} ->", path)
+
+    # review zooms
+    for path in (OUT_CLOSED, OUT_OPEN):
+        im = Image.open(path)
+        tag = path.split("\\")[-1].replace("barn-layered-", "").replace(".png", "")
+        im.crop((1100, 1050, 2048, 1998)).resize((1232, 1232), Image.LANCZOS).save(
             rf"D:\VibeGame\art\_generated\candidates\_barn-layer-{tag}-zoom.png")
     print("zooms saved")
 
