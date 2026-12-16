@@ -187,10 +187,31 @@ public partial class Main : Node2D
 	private Polygon2D? _swingArc;
 	private double _swingArcTimer;
 
-	private Texture2D _texDirt = null!;
+	// Ground art families swap with the Influence tier (owner decision
+	// 2026-12-16): tier 0 cute, 1 fantasy, 2 diablo, 3 scifi. One texture
+	// bank indexed [family, terrain]; BuildGround seeds each cell with the
+	// current-tier texture and ApplyInfluenceVisuals() re-textures every
+	// ground cell live on tier change. Visual only — no gameplay change.
+	// The exotic grove has no family tile (keeps _texGroundExotic at every
+	// tier). Grass and tilled-rows exist on disk but no cell maps to them
+	// yet: farm/village cells use the farm tile, plots stay on the Kenney
+	// farmland (owner deferred plots/fences/crops to a later round).
+	private enum GroundTerrain { Farm, Path, Forest, Mine, Exotic }
+
+	private static readonly string[] GroundFamilyNames = { "cute", "fantasy", "diablo", "scifi" };
+	private static readonly string[] GroundTerrainNames = { "farm", "gravel-path", "forest-floor", "mine-stone" };
+	private readonly Texture2D[,] _groundFamilyTex =
+		new Texture2D[GroundFamilyNames.Length, GroundTerrainNames.Length];
+
 	private Texture2D _texFarmland = null!;
-	private Texture2D _texYoung = null!;
-	private Texture2D _texGrown = null!;
+	// Corn (CropKind.Normal) ripens through four generated visual stages
+	// (comfy-crop-corn-stage1..4, fitted to the 256x512 / feet-at-480
+	// character contract by art/_scripts/fit_sprite.py). Strange-corn
+	// keeps the Kenney double textures below.
+	private Texture2D _texCornStage1 = null!;
+	private Texture2D _texCornStage2 = null!;
+	private Texture2D _texCornStage3 = null!;
+	private Texture2D _texCornStage4 = null!;
 	private Texture2D _texYoungDouble = null!;
 	private Texture2D _texGrownDouble = null!;
 	private Texture2D _texFence = null!;
@@ -207,12 +228,12 @@ public partial class Main : Node2D
 	private Texture2D _texGateOpen = null!;
 
 	// Placeholder art (art/pass slice): cleaned AI-generated sprites in
-	// art/_generated/clean/. The biome grounds are now real biome
-	// floors; the exotic plant is a gatherable; the strange animal is
-	// the exotic critter. The villagers got their roles in feat/npcs:
-	// Mabel, Bram (trader) and Pip — see BuildNpcs().
-	private Texture2D _texGroundForest = null!;
-	private Texture2D _texGroundMine = null!;
+	// art/_generated/clean/. The exotic grove floor has no art-family
+	// equivalent and keeps its generated tile at every influence tier; the
+	// exotic plant is a gatherable; the strange animal is the exotic
+	// critter. The villagers got their roles in feat/npcs: Mabel, Bram
+	// (trader) and Pip — see BuildNpcs(). (Forest/mine floors moved to the
+	// per-tier family bank above.)
 	private Texture2D _texGroundExotic = null!;
 	private Texture2D _texVillager1 = null!;
 	private Texture2D _texVillager2 = null!;
@@ -315,10 +336,14 @@ public partial class Main : Node2D
 		// Off-farm background reads as dark grass, never grey void.
 		RenderingServer.SetDefaultClearColor(new Color(0.10f, 0.17f, 0.10f));
 
-		_texDirt = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/dirt_E.png");
 		_texFarmland = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/dirtFarmland_E.png");
-		_texYoung = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornYoung_E.png");
-		_texGrown = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/corn_E.png");
+		// Corn's four growth stages: fitted derivatives of the keyed
+		// art/objects/raw rolls (sources untouched), written to the
+		// generated-clean folder by art/_scripts/fit_sprite.py.
+		_texCornStage1 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage1.png");
+		_texCornStage2 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage2.png");
+		_texCornStage3 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage3.png");
+		_texCornStage4 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage4.png");
 		_texYoungDouble = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornYoungDouble_E.png");
 		_texGrownDouble = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornDouble_E.png");
 		_texFence = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceHigh_E.png");
@@ -334,9 +359,15 @@ public partial class Main : Node2D
 		_texGateClosed = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWallGateClosed_S.png");
 		_texGateOpen = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWallGateOpen_S.png");
 
-		// art/pass: cleaned generated placeholders (see NOTES.md).
-		_texGroundForest = GD.Load<Texture2D>("res://art/_generated/clean/ground-forest.png");
-		_texGroundMine = GD.Load<Texture2D>("res://art/_generated/clean/ground-mine.png");
+		// Ground art families (owner decision 2026-12-16): one texture per
+		// [family, terrain], re-applied per cell on tier change
+		// (ApplyInfluenceVisuals). Paths read as gravel, farm/village as
+		// farm dirt; forest/mine areas their floors. Exotic keeps the
+		// generated tile (no family equivalent).
+		for (var f = 0; f < GroundFamilyNames.Length; f++)
+			for (var t = 0; t < GroundTerrainNames.Length; t++)
+				_groundFamilyTex[f, t] = GD.Load<Texture2D>(
+					$"res://art/terrain/views/ground-{GroundTerrainNames[t]}-{GroundFamilyNames[f]}.png");
 		_texGroundExotic = GD.Load<Texture2D>("res://art/_generated/clean/ground-exotic.png");
 		_texVillager1 = GD.Load<Texture2D>("res://art/_generated/clean/villager-1.png");
 		_texVillager2 = GD.Load<Texture2D>("res://art/_generated/clean/villager-2.png");

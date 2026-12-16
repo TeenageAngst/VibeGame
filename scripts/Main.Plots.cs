@@ -80,7 +80,7 @@ public partial class Main : Node2D
 		};
 		plotSprite.AddChild(border);
 
-		cropSprite.Texture = _texYoung;
+		cropSprite.Texture = _texCornStage1;
 		cropSprite.Centered = false;
 		cropSprite.Offset = IsoGrid.TileOffset();
 		cropSprite.Position = Vector2.Zero;
@@ -260,7 +260,14 @@ public partial class Main : Node2D
 				}
 				else
 				{
-					plot.Crop.Texture = _texYoung;
+					// Corn ripens through four visual stages on the same
+					// 5s timer; only the texture changes (state/timer and
+					// harvest logic untouched). Elapsed fraction of
+					// GrowSeconds maps to the stages.
+					var frac = (GrowSeconds - plot.Timer) / GrowSeconds;
+					plot.Crop.Texture = frac < 0.25 ? _texCornStage1
+						: frac < 0.5 ? _texCornStage2
+						: _texCornStage3;
 					plot.Crop.Modulate = tint;
 				}
 				break;
@@ -273,7 +280,7 @@ public partial class Main : Node2D
 				}
 				else
 				{
-					plot.Crop.Texture = _texGrown;
+					plot.Crop.Texture = _texCornStage4;
 					plot.Crop.Modulate = tint;
 				}
 				break;

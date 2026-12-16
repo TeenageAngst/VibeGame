@@ -46,6 +46,7 @@ public partial class Main : Node2D
 	{
 		public Sprite2D Sprite = null!;
 		public int Area;
+		public GroundTerrain Terrain;
 		public bool IsPath;
 		public bool IsEdge;
 		public bool IsThicket;
@@ -82,20 +83,22 @@ public partial class Main : Node2D
 
 		foreach (var cell in _groundCells)
 		{
-			Texture2D texture;
-			if (_pathCells.Contains(cell))
-				texture = _texDirt;
-			else
-				texture = _cellArea[cell] switch
+			// Terrain per cell picks the art-family texture (the Area below
+			// still drives the tint). Seeded at the current tier so a save
+			// loaded mid-tier boots into the right art; tier changes
+			// re-texture live via ApplyInfluenceVisuals().
+			var terrain = _pathCells.Contains(cell)
+				? GroundTerrain.Path
+				: _cellArea[cell] switch
 				{
-					1 => _texGroundForest,
-					2 => _texGroundMine,
-					3 => _texGroundExotic,
-					_ => _texDirt
+					1 => GroundTerrain.Forest,
+					2 => GroundTerrain.Mine,
+					3 => GroundTerrain.Exotic,
+					_ => GroundTerrain.Farm
 				};
 			var tile = new Sprite2D
 			{
-				Texture = texture,
+				Texture = GroundTexture(terrain, _influenceTier),
 				Position = IsoGrid.GridToWorld(cell.X, cell.Y),
 				Centered = false,
 				Offset = IsoGrid.TileOffset()
@@ -114,6 +117,7 @@ public partial class Main : Node2D
 			{
 				Sprite = tile,
 				Area = _cellArea[cell],
+				Terrain = terrain,
 				IsPath = _pathCells.Contains(cell),
 				IsEdge = isEdge,
 				IsThicket = isThicket
@@ -389,6 +393,14 @@ public partial class Main : Node2D
 		return "Farm";
 	}
 
+	// The art-family texture for a terrain at a given influence tier. The
+	// exotic grove has no family tile and keeps the generated one; every
+	// other terrain reads its [family, terrain] cell from the bank.
+	private Texture2D GroundTexture(GroundTerrain terrain, int tier) =>
+		terrain == GroundTerrain.Exotic
+			? _texGroundExotic
+			: _groundFamilyTex[Mathf.Clamp(tier, 0, GroundFamilyNames.Length - 1), (int)terrain];
+
 	private void ApplyInfluenceVisuals()
 	{
 		var tint = Influence.Tint(_influenceTier);
@@ -397,14 +409,26 @@ public partial class Main : Node2D
 		// refreshes every frame.
 		_homeSprite.Modulate = tint;
 		UpdateGate();
+		// The diablo/scifi ground families are already dark; at tiers 2-3
+		// the heavy influence tint crushed them to near-uniform purple
+		// (checked in a mockup render). Ease the GROUND tint 50% toward
+		// white at those tiers so the family art's own darkness carries the
+		// mood; the home and plots keep the full tint. Visual only.
+		var groundTint = _influenceTier >= 2
+			? new Color(Mathf.Lerp(tint.R, 1f, 0.5f), Mathf.Lerp(tint.G, 1f, 0.5f),
+				Mathf.Lerp(tint.B, 1f, 0.5f))
+			: tint;
 		foreach (var tile in _groundTiles)
 		{
-			// Biome floors keep half their identity under the
-			// Influence tint, so the areas stay distinct even as the
+			// Swap the ground's art family with the tier (visual only), then
+			// stack the influence tint on top. Biome floors keep half their
+			// identity under the tint, so the areas stay distinct even as the
 			// farm changes; farm dirt and path dirt take the full tint.
+			tile.Sprite.Texture = GroundTexture(tile.Terrain, _influenceTier);
 			var baseTint = tile.Area == 0 || tile.IsPath
-				? tint
-				: new Color((tint.R + 1f) / 2f, (tint.G + 1f) / 2f, (tint.B + 1f) / 2f);
+				? groundTint
+				: new Color((groundTint.R + 1f) / 2f, (groundTint.G + 1f) / 2f,
+					(groundTint.B + 1f) / 2f);
 			// The thicket tile keeps its dark tint on top of the
 			// influence tint; perimeter tiles get a darker edge tint.
 			var factor = tile.IsThicket ? new Color(0.55f, 0.5f, 0.75f)
