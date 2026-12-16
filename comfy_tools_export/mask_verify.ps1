@@ -50,8 +50,10 @@ public static class MaskVerify
             bool[] inMask = new bool[npix];
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
+                {
                     int mo = y * sM + x * 4;
                     inMask[y * w + x] = Math.Max(mb[mo], Math.Max(mb[mo + 1], mb[mo + 2])) > 128;
+                }
 
             // Blend band = pixels within feather+2 of the mask. Multi-source
             // BFS (8-neighbourhood) is O(npix); repeated dilation passes were

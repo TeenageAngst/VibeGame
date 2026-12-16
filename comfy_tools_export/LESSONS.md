@@ -6,6 +6,9 @@ toolkit set: the two generator scripts, the two workflow JSONs, and
 `check_size.ps1` / `make_mask.ps1` / `match_colors.ps1` / `resize_max8mp.ps1` sit beside
 it. Copy the whole set into any project to keep the quality.
 
+> Chains (state changes, donors, artifacts) have their own reference:
+> `MULTI_PASS_PLAYBOOK.md` — failure-class -> tool map, the 10 rules, chain recipe.
+
 ## The four laws
 
 ### 1. Minimize chain hops — every VAE round-trip fries the image
@@ -141,6 +144,16 @@ testbed (four iso views plus masked door-removal attempts):
 - **Combined recipe for masked local edits:** reference-driven masked edit with DD for
   structure -> donor patch for color/style -> `mask_verify.ps1` for preserve/change.
   Re-roll when the feature itself is wrong; patch when only its color or style is.
+- **State changes need the state in the SOURCE, not a reference.** Open-door testbed,
+  three one-shot rolls from the closed canon: with the closed door as `<Picture 2>`
+  material reference, the model reproduced the reference's STATE (closed door) even when
+  the prompt explicitly said "do NOT copy its closed state" - the reference anchors pose
+  and state, not just materials. What worked: roll the state change with the source only
+  (geometry roll), then a SECOND masked pass whose source is the state-changed roll and
+  whose reference pins only materials ("change only the materials, keep position/angle/
+  hardware shapes unchanged"). Multi-pass beats one-shot: each pass verifies with
+  mask_verify and fails in isolation. Rolls are cheap; mask passes are cheap; state
+  invention from a same-state reference is not.
 - **Keying rolled outputs:** edited rolls' green backgrounds drift (green-dominance
   ~135-150, not 255), so key_out's ramp leaves a semi-transparent veil. Measure
   greenness on the INPUT rgb (despill caps green on exactly those pixels and hides them

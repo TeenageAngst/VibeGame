@@ -69,9 +69,18 @@ DETAIL_H = 440
 LABEL_H = 36
 
 
-def key_and_clean(rgb_array):
+def key_and_clean(rgb_array, flood_bg=False):
     """Chroma key, snap drifted-green veil to transparent, keep largest
-    component only, crop to its bbox. Returns RGBA PIL image."""
+    component only, crop to its bbox. Returns RGBA PIL image.
+
+    flood_bg=True (for rolls whose background drifts BELOW the snap threshold,
+    e.g. later edit hops whose green dominance decays hop by hop): additionally
+    clears every border-connected component of greenish pixels (dom > 70).
+    Background touches the image border; moss and straw never do, so the flood
+    removes drifted background blobs without touching interior greenery. A
+    moss tuft directly welded to the silhouette edge would leak - rare, and
+    visible as a roof-edge hole if it happens.
+    """
     rgba = key_out(rgb_array)
     # Greenness must be measured on the INPUT rgb: key_out's despill caps the green
     # channel of exactly the background pixels we need to snap (dom 138 -> 40 after
@@ -85,6 +94,18 @@ def key_and_clean(rgb_array):
     # component mask cannot drop it. Moss stays well under 115, so snapping
     # everything above 115 to transparent clears the veil without eating moss.
     rgba[:, :, 3] = np.where(dom > 115, 0, rgba[:, :, 3]).astype(np.uint8)
+    if flood_bg:
+        # Border-connected greenish components = drifted background (dominance
+        # decays per hop, sometimes below the 115 snap). Interior greenery
+        # (moss, straw) never touches the border, so it survives.
+        greenish = dom > 70
+        lab_g, _ = ndimage.label(greenish)
+        border_labels = set(lab_g[0, :].tolist()) | set(lab_g[-1, :].tolist()) \
+            | set(lab_g[:, 0].tolist()) | set(lab_g[:, -1].tolist())
+        border_labels.discard(0)
+        if border_labels:
+            rgba[:, :, 3] = np.where(
+                np.isin(lab_g, list(border_labels)), 0, rgba[:, :, 3]).astype(np.uint8)
     # Boundary despill: opaque greenish silhouette-edge pixels (dom ~60-115) slip past
     # both the chroma ramp and cleanup.py's despill (which only touches alpha<255),
     # leaving a green fringe. Cap their green toward max(r,b)+15, but only within 2px
