@@ -18,8 +18,12 @@ folder into any project and call the scripts from there.
 | `mask_verify.ps1` | Verifies a masked edit against its source: preserve drift outside the mask (feather band excluded), change inside, and a diff map PNG (red = changed, blue = leak, olive = band shift) |
 | `patch_composite.py` | Donor-patch composite: isolate a region from one render (polygon + feathered alpha), optionally color-match it onto a base region, composite over a target region - fixes masked-fill color/style drift deterministically (needs numpy/PIL/scipy) |
 | `place_kit_piece.py` | Affine-place an isolated kit piece into a base render at explicit target corners (canon-anchored geometry; `--mirror` for the opposite iso face) |
+| `warp_patch.py` | Perspective-warp a donor quad onto a target quad and composite (feathered alpha): donor pixels from another plane/state onto generated geometry |
+| `recolor_region.py` | In-place affine color transfer inside a mask onto a reference region's stats (geometry untouched); ref must be clean + same lighting plane |
 | `match_colors.ps1` | Pulls an image's color statistics (per-channel mean/std) onto a reference image's palette — undoes VAE color drift |
 | `LESSONS.md` | The hard-won rules behind this toolkit: hop limits, no-resize policy, 4MP iteration, masking dos/don'ts, color drift |
+| `MULTI_PASS_PLAYBOOK.md` | Reference for CHAINS (state changes, donors, artifacts): failure-class -> tool map, the 10 rules, chain recipe, tool caveats |
+| `SMOKE_TEST_RESULTS.md` | Executed review-checklist results + runtime bugs found (mask_verify compile fix, make_mask param collision, server-500 behavior) |
 
 ## Requirements
 

@@ -6,6 +6,9 @@ toolkit set: the two generator scripts, the two workflow JSONs, and
 `check_size.ps1` / `make_mask.ps1` / `match_colors.ps1` / `resize_max8mp.ps1` sit beside
 it. Copy the whole set into any project to keep the quality.
 
+> Chains (state changes, donors, artifacts) have their own reference:
+> `MULTI_PASS_PLAYBOOK.md` — failure-class -> tool map, the 10 rules, chain recipe.
+
 ## The four laws
 
 ### 1. Minimize chain hops — every VAE round-trip fries the image
