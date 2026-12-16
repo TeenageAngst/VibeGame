@@ -83,7 +83,9 @@ def main():
     padded.paste(mask, (pad, pad))
     alpha = padded.filter(ImageFilter.GaussianBlur(a.feather)).crop(
         (pad, pad, pad + mask.width, pad + mask.height))
-    alpha = np.array(alpha, dtype=np.float64) / 255.0 * a.strength
+    # Strength is already blended into out_arr above; scaling alpha by it too
+    # would apply it twice (--strength 0.5 would land as a 0.25 blend).
+    alpha = np.array(alpha, dtype=np.float64) / 255.0
 
     final = arr * (1 - alpha[..., None]) + out_arr * alpha[..., None]
     Image.fromarray(np.clip(final, 0, 255).astype(np.uint8)).save(a.out)
