@@ -108,6 +108,16 @@ own and fails in isolation. Rolls are cheap — passes are the cheap half.
 - **A state roll can half-fail:** one leaf of a double door came back missing while
   the other opened clean. Verify the STATE per feature, not just preserve numbers;
   one symmetry-pinned reseed retry is the sanctioned move.
+- **When artifacts live ON the mask boundary, drop the mask.** Halo, crush bands,
+  and ink at quad borders are artifacts of the composite seam itself - no cleanup
+  pass removes them without making new ones (barn v1-v6 proved this). A MASKLESS
+  hop lets the model paint the edges itself. The trade is Law-1 drift: the whole
+  canvas re-decodes (~11/255 mean outside the edited zone, barn v7). Maskless is
+  for STANDALONE variants; a state-swap pair against closed canon still needs the
+  masked path or a full re-roll of both states from one seed family.
+- **Positive edge wording beats masking for state edits:** "soft painterly edges
+  that blend gently into the surrounding wall" + symmetry pinned ("one leaf per
+  side, neither disappears") produced zero linework artifacts in one roll.
 
 ## Case study: Workshop open door, v1->v6
 
