@@ -114,6 +114,21 @@ Chain per `comfy_tools_export/MULTI_PASS_PLAYBOOK.md`, on G1's double doors.
   fully re-decoded. Fine as a STANDALONE variant; pops against closed canon as a
   state-swap pair. Interior came out lit rather than unlit (stylistic deviation,
   owner's call). Keyed bg green ~[3,124,0] corners - flood_bg keying path applies.
+
+## Layered door POC (parked - owner taking to Muse)
+
+Architecture proven and committed (`make_barn_layer_poc.py`): base void +
+green-key door-unit rolls warped onto the canon door quad, mirrored to the
+barn's iso viewing side. Swap = change overlay; canon untouched.
+
+- **OPEN STATE REJECTED BY OWNER: "that door still looks terrible open."**
+  Unresolved issues on `barn-layered-open.png`: leaf proportions look off
+  against the doorway, the swing geometry doesn't sell, thin void sliver above
+  the lintel, no contact shadow (overlay floats). Closed state passed review.
+- Revisit options for Muse: re-roll the open unit with proportions pinned to
+  the measured door quad (aspect + leaf width); or derive the open state FROM
+  the closed overlay (same unit, leaves rotated in-plane) instead of a
+  separate roll, so the pair is guaranteed matched.
 - **Failed cleanups, archived with reasons** (the mottle is MID-FREQUENCY blobs,
   10-30px, which defeats every despeckle move in the kit):
   - `v2-failed`: grey-key blur (max-min<18) also caught desaturated leaf wood and
