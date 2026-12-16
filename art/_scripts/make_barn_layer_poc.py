@@ -24,10 +24,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from cleanup import key_out  # chroma key ramp + despill
 
-CAND = os.path.join(HERE, "candidates")
-BASE = os.path.join(CAND, "barn-layer-base.png")
-OUT_CLOSED = os.path.join(CAND, "barn-layered-closed.png")
-OUT_OPEN = os.path.join(CAND, "barn-layered-open.png")
+BLD = os.path.join(os.path.dirname(HERE), "buildings", "barn")
+BASE = os.path.join(BLD, "views", "barn-layer-base.png")
+OUT_CLOSED = os.path.join(BLD, "views", "barn-layered-closed.png")
+OUT_OPEN = os.path.join(BLD, "views", "barn-layered-open.png")
+SCRATCH = os.path.join(BLD, "_scratch")
+os.makedirs(SCRATCH, exist_ok=True)
 
 CANVAS = 2048
 
@@ -138,7 +140,7 @@ def main():
         im = Image.open(path)
         tag = os.path.basename(path).replace("barn-layered-", "").replace(".png", "")
         im.crop((1100, 1050, 2048, 1998)).resize((1232, 1232), Image.LANCZOS).save(
-            os.path.join(CAND, f"_barn-layer-{tag}-zoom.png"))
+            os.path.join(SCRATCH, f"_barn-layer-{tag}-zoom.png"))
     print("zooms saved")
 
 

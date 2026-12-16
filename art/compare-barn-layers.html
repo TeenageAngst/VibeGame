@@ -20,22 +20,22 @@
 <h1>LAYERING POC - one barn base, door states as RGBA overlays (swap = change overlay only)</h1>
 <div class="row s256">
   <figure>
-    <img src="candidates/barn-layered-closed-256.png" alt="closed state at 256px">
+    <img src="buildings/barn/views/barn-layered-closed-256.png" alt="closed state at 256px">
     <figcaption>CLOSED @256: base + closed door overlay</figcaption>
   </figure>
   <figure>
-    <img src="candidates/barn-layered-open-256.png" alt="open state at 256px">
+    <img src="buildings/barn/views/barn-layered-open-256.png" alt="open state at 256px">
     <figcaption>OPEN @256: SAME base + open door overlay - pixel-identical barn everywhere else</figcaption>
   </figure>
 </div>
 <div class="row zoom">
   <figure>
-    <img src="candidates/_barn-layer-closed-zoom.png" alt="closed door zoom">
+    <img src="buildings/barn/_scratch/_barn-layer-closed-zoom.png" alt="closed door zoom">
     <figcaption>CLOSED at zoom: door plane perspective-warped onto the canon door quad -
     tilt matches the wall, frame sits in the doorway, no seam on canon pixels.</figcaption>
   </figure>
   <figure>
-    <img src="candidates/_barn-layer-open-zoom.png" alt="open door zoom">
+    <img src="buildings/barn/_scratch/_barn-layer-open-zoom.png" alt="open door zoom">
     <figcaption>OPEN at zoom: same base, same warp anchor family - both leaves open, right
     leaf protrudes past the wall corner (correct), void reads as interior.</figcaption>
   </figure>

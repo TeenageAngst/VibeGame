@@ -16,8 +16,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-RAW = os.path.join(ROOT, "raw")
-CLEAN = os.path.join(ROOT, "clean")
+ART = os.path.dirname(ROOT)
+RAW = os.path.join(ART, "_generated", "raw")
+CLEAN = os.path.join(ART, "_generated", "clean")
 os.makedirs(CLEAN, exist_ok=True)
 
 FRAME_W, FRAME_H = 256, 512

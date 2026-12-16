@@ -12,8 +12,9 @@ footprint, costs 8 wood / 6 stone / 2 ore, solid mask = 4 cells).
 | 3 rear | `comfy-blacksmith-v3-431600318970.png` | 431600318970 | chimney front-left, blind wall front-right |
 | 4 | `comfy-blacksmith-v4-341511595171.png` | 341511595171 | door + blind gable, forge posts at far edge |
 
-Sheet: `candidates/comfy-blacksmith-turnaround.png` (builder:
-`make_blacksmith_sheet.py`). View 4 rotated slightly differently than prompted
+Sheet: `art/buildings/blacksmith/sheets/comfy-blacksmith-turnaround.png` (builder:
+`art/_scripts/make_blacksmith_sheet.py`; keyed views in `art/buildings/blacksmith/views/`).
+View 4 rotated slightly differently than prompted
 (door wall rather than forge edge-on) but is kept: it is the only view showing
 the blind gable face.
 

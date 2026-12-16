@@ -5,14 +5,15 @@ plus the turnaround sheet are the single source of truth for the Barn building. 
 future roll, sprite cut, or variant must cite this doc; deviations get logged here.
 Practice run of the Workshop pipeline + `comfy_tools_export/MULTI_PASS_PLAYBOOK.md`.
 
-- **Canonical roll:** `art/_generated/raw/comfy-barn-459702078276.png` (2048x2048,
+- **Canonical roll:** `art/buildings/barn/raw/comfy-barn-459702078276.png` (2048x2048,
   seed 459702078276, t2i via `comfy_tools_export/generate_image.ps1`, 4MP, 1:1).
   Rejected first pass: `comfy-barn-182917566167.png` (roof too smooth/uniform —
   lesson: specify the roof in the prompt or the model ships smooth planks).
 - **Prompt typo ledger:** roll 2's prompt carried "Moxy moody" (typo for "moody");
   harmless, do not treat as intentional wording.
-- **Gospel sheet:** `art/_generated/candidates/comfy-barn-turnaround.png`
-  (built by `art/_generated/make_barn_sheet.py`; keyed views as `barn-view1..4.png`).
+- **Gospel sheet:** `art/buildings/barn/sheets/comfy-barn-turnaround.png`
+  (built by `art/_scripts/make_barn_sheet.py`; keyed views in `art/buildings/barn/views/`
+  as `barn-view1..4.png`).
   Keying note: edited rolls' background green-dominance DECAYS PER HOP (canon dom ~124
   -> view 4 ~110, min 87), falling below the shared 115 veil-snap, so views 2-4 keyed
   with green blobs at first. Fix: `key_and_clean(flood_bg=True)` in

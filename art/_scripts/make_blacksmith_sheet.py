@@ -19,7 +19,15 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_workshop_sheet import (key_and_clean, fit, BG, CELL_BG, LABEL,
-                                 MARGIN, CELL_W, VIEW_H, DETAIL_H, LABEL_H, RAW, CAND)
+                                 MARGIN, CELL_W, VIEW_H, DETAIL_H, LABEL_H)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BLD = os.path.join(os.path.dirname(HERE), "buildings", "blacksmith")
+RAW = os.path.join(BLD, "raw")
+VIEWS_DIR = os.path.join(BLD, "views")
+SHEETS = os.path.join(BLD, "sheets")
+os.makedirs(VIEWS_DIR, exist_ok=True)
+os.makedirs(SHEETS, exist_ok=True)
 
 VIEWS = [
     ("view1", "comfy-blacksmith-725298253427.png",
@@ -76,7 +84,7 @@ def main():
     for name, fname, label in VIEWS:
         rgb = np.array(Image.open(os.path.join(RAW, fname)).convert("RGB"))
         img = key_view(rgb)
-        img.save(os.path.join(CAND, f"blacksmith-{name}.png"))
+        img.save(os.path.join(VIEWS_DIR, f"blacksmith-{name}.png"))
         cell = Image.new("RGBA", (CELL_W, VIEW_H), CELL_BG)
         fitted = fit(img, CELL_W - 40, VIEW_H - 40)
         cell.alpha_composite(fitted, ((CELL_W - fitted.width) // 2,
@@ -93,7 +101,7 @@ def main():
     y_top = MARGIN + LABEL_H + VIEW_H + 16
     for name, box, label in CROPS:
         crop = key_and_clean(canon_arr[box[1]:box[3], box[0]:box[2]])
-        crop.save(os.path.join(CAND, f"blacksmith-{name}.png"))
+        crop.save(os.path.join(VIEWS_DIR, f"blacksmith-{name}.png"))
         cell = Image.new("RGBA", (CELL_W, DETAIL_H), CELL_BG)
         fitted = fit(crop, CELL_W - 20, DETAIL_H - 20)
         cell.alpha_composite(fitted, ((CELL_W - fitted.width) // 2,
@@ -104,7 +112,7 @@ def main():
                         outline=(70, 80, 86, 255))
         x += CELL_W + 8
 
-    dest = os.path.join(CAND, "comfy-blacksmith-turnaround.png")
+    dest = os.path.join(SHEETS, "comfy-blacksmith-turnaround.png")
     sheet.convert("RGB").save(dest, quality=95)
     print(dest, sheet.size)
 

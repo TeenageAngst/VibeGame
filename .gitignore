@@ -30,3 +30,8 @@ __pycache__/
 
 # Local git artifacts
 *.bundle
+
+# Character reference material (copyrighted Blizzard/Overwatch assets - never commit)
+# and generated sheets derived from them. Placeholders/READMEs may still be added.
+art/characters/refs/
+art/characters/sheets/*.png

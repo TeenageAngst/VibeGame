@@ -3,8 +3,8 @@
 
 Keys the four canonical view rolls out of their green screens, cuts detail
 close-ups from the canonical roll itself (truth, not re-imagination), and
-lays out a labeled review sheet in candidates/. Also saves each keyed view
-at full resolution for future sprite work.
+lays out a labeled review sheet in buildings/workshop/sheets/. Also saves
+each keyed view at full resolution for future sprite work.
 
 Keying notes (why this is not just cleanup.py's key_out):
   * Edited rolls' backgrounds drift off pure #00FF00, so the chroma ramp
@@ -32,9 +32,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cleanup import key_out  # chroma key ramp + despill
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RAW = os.path.join(HERE, "raw")
-CAND = os.path.join(HERE, "candidates")
+ART = os.path.dirname(HERE)
+BLD = os.path.join(ART, "buildings", "workshop")
+RAW = os.path.join(BLD, "raw")
+CAND = os.path.join(BLD, "views")
+SHEETS = os.path.join(BLD, "sheets")
 os.makedirs(CAND, exist_ok=True)
+os.makedirs(SHEETS, exist_ok=True)
 
 VIEWS = [
     ("view1", "comfy-workshop-106596010724.png",
@@ -195,7 +199,7 @@ def main():
                        outline=(70, 80, 86, 255))
         x += CELL_W + 8
 
-    dest = os.path.join(CAND, "comfy-workshop-turnaround.png")
+    dest = os.path.join(SHEETS, "comfy-workshop-turnaround.png")
     sheet.convert("RGB").save(dest, quality=95)
     print(dest, sheet.size)
 

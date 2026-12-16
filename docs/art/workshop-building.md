@@ -4,11 +4,12 @@ Status: canonical set complete 2026-12-15 (branch `comfy-asset-pipeline`). This 
 plus the turnaround sheet are the single source of truth for the Workshop building. Any
 future roll, sprite cut, or variant must cite this doc; deviations get logged here.
 
-- **Canonical roll:** `art/_generated/raw/comfy-workshop-106596010724.png` (2048x2048,
+- **Canonical roll:** `art/buildings/workshop/raw/comfy-workshop-106596010724.png` (2048x2048,
   seed 106596010724, t2i via `comfy_tools_export/generate_image.ps1`, 4MP).
-- **Gospel sheet:** `art/_generated/candidates/comfy-workshop-turnaround.png`
-  (built by `art/_generated/make_workshop_sheet.py`; keyed views saved beside it as
-  `workshop-view1..4.png`, detail crops as `workshop-detail-*.png`).
+- **Gospel sheet:** `art/buildings/workshop/sheets/comfy-workshop-turnaround.png`
+  (built by `art/_scripts/make_workshop_sheet.py`; keyed views saved in
+  `art/buildings/workshop/views/` as `workshop-view1..4.png`, detail crops as
+  `workshop-detail-*.png`).
 
 ## Faces (canon names)
 

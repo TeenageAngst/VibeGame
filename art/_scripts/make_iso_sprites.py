@@ -25,8 +25,9 @@ import zipfile
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "clean")
-CAND = os.path.join(HERE, "candidates")
+ART = os.path.dirname(HERE)
+OUT = os.path.join(ART, "_generated", "clean")
+CAND = os.path.join(ART, "_generated", "candidates")
 TMP = os.environ.get("TEMP", "")
 
 FRAME = (256, 512)
