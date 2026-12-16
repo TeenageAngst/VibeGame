@@ -43,7 +43,7 @@ def find_coeffs(src_quad, dst_quad):
     return np.linalg.solve(np.array(mat, dtype=np.float64), np.array(vec, dtype=np.float64))
 
 
-def key_sprite(path):
+def key_sprite(path, mirror=False):
     rgb = np.array(Image.open(path).convert("RGB"))
     rgba = key_out(rgb)
     r = rgb[:, :, 0].astype(np.int16)
@@ -51,6 +51,11 @@ def key_sprite(path):
     b = rgb[:, :, 2].astype(np.int16)
     dom = g - np.maximum(r, b)
     rgba[:, :, 3] = np.where(dom > 115, 0, rgba[:, :, 3]).astype(np.uint8)
+    if mirror:
+        # the rolls came from the OPPOSITE iso viewing side (depth cues - lintel
+        # top face, jamb thickness, leaf swing - read mirrored against the barn
+        # wall). Mirror before warping so the viewing side matches.
+        rgba = rgba[:, ::-1].copy()
     return rgba
 
 
@@ -76,37 +81,54 @@ def composite(base, warped_rgba):
     return out.convert("RGB")
 
 
+def auto_corners(rgba):
+    """Corners of the keyed silhouette: extrema of x+y (TL/BR) and x-y (TR/BL)
+    - exact for the rotated-rectangle door units."""
+    a = rgba[:, :, 3]
+    ys, xs = np.where(a > 128)
+    s, d = xs + ys, xs - ys
+    return [(int(xs[s.argmin()]), int(ys[s.argmin()])),
+            (int(xs[d.argmax()]), int(ys[d.argmax()])),
+            (int(xs[s.argmax()]), int(ys[s.argmax()])),
+            (int(xs[d.argmin()]), int(ys[d.argmin()]))]
+
+
+def slope_check(name, quad):
+    """Numerically confirm the door plane's top edge rises to the right like the
+    barn wall (VOID TL->TR): slope must be negative (y decreases left to right)."""
+    (x0, y0), (x1, y1) = quad[0], quad[1]
+    print(f"  {name}: top edge slope {(y1 - y0) / (x1 - x0):+.3f} (wall slope "
+          f"{(VOID[1][1] - VOID[0][1]) / (VOID[1][0] - VOID[0][0]):+.3f})")
+
+
 def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     base = Image.open(BASE).convert("RGB")
+    slope_check("wall", VOID)
 
-    # closed: outer silhouette corners of the door unit (measured off the keyed
-    # alpha: extrema of x+y and x-y on the rotated rectangle)
-    closed_rgba = key_sprite(sys.argv[1])
-    closed_warped = warp_to_canvas(closed_rgba, [(432, 112), (1652, 276),
-                                                 (1471, 1978), (528, 1574)])
+    # closed: mirrored sprite, corners auto-measured off the keyed alpha
+    closed_rgba = key_sprite(sys.argv[1], mirror=True)
+    cq = auto_corners(closed_rgba)
+    print("closed corners:", cq)
+    slope_check("closed door (pre-warp, mirrored sprite)", cq)
+    closed_warped = warp_to_canvas(closed_rgba, cq)
     img = composite(base, closed_warped)
     img.save(OUT_CLOSED)
     img.resize((256, 256), Image.LANCZOS).save(OUT_CLOSED.replace(".png", "-256.png"))
     print("closed ->", OUT_CLOSED)
 
-    # open: variant B (whole silhouette mapped onto the void quad) won review -
-    # frame lands on the doorway, right leaf protrudes past the wall corner
-    # (correct for swung-open), proportions match the closed state. Variant A
-    # (frame-ring only) oversized the unit and stranded the left leaf; archived.
-    open_rgba = key_sprite(sys.argv[2])
-    variants = {
-        "B-full": [(742, 253), (1503, 604), (1503, 1682), (527, 1615)],
-        "A-frame": [(742, 253), (1503, 604), (1503, 1682), (860, 1380)],
-    }
-    for tag, sq in variants.items():
-        warped = warp_to_canvas(open_rgba, sq)
-        img = composite(base, warped)
-        path = OUT_OPEN if tag == "B-full" else OUT_OPEN.replace(".png", f"-{tag}.png")
-        img.save(path)
-        img.resize((256, 256), Image.LANCZOS).save(path.replace(".png", "-256.png"))
-        print(f"open {tag} ->", path)
+    # open: mirrored sprite. Auto extrema would grab the protruding leaf tip,
+    # so anchors are semantic: the pre-mirror B-full quad mirrored about
+    # x=1023.5, keeping the same frame->void correspondence (lintel-left ->
+    # void TL, post-top -> void TR, post-bottom -> void BR, leaf tip -> void BL).
+    open_rgba = key_sprite(sys.argv[2], mirror=True)
+    oq = [(1305, 253), (544, 604), (544, 1682), (1520, 1615)]
+    warped = warp_to_canvas(open_rgba, oq)
+    img = composite(base, warped)
+    img.save(OUT_OPEN)
+    img.resize((256, 256), Image.LANCZOS).save(OUT_OPEN.replace(".png", "-256.png"))
+    print("open ->", OUT_OPEN)
 
     # review zooms
     for path in (OUT_CLOSED, OUT_OPEN):
