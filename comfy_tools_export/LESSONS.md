@@ -27,7 +27,7 @@ The ResolutionSelector rounds canvas dims UP to multiples of 32, so an "8MP" req
 returns 2144x3872 = 8.29MP. Downscaling that back to ≤8MP resamples and destroys the
 fine detail that made the render good. **Up to ~8.5MP is "close enough" — ship as-is.**
 Only resize grossly-over outputs (external files, someone bumped megapixels).
-Use `scripts/check_size.ps1` for reporting only.
+Use `.\check_size.ps1` for reporting only.
 
 ### 3. Iterate at 4MP, hero at 8MP
 On an 8GB-VRAM laptop, `-Megapixels 4` (canvas ~1504x2720 portrait) fits VRAM without

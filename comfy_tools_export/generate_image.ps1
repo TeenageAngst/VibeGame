@@ -7,6 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $comfy = $Server
+if ($Megapixels -le 0) { throw "-Megapixels must be positive (got $Megapixels)" }
 
 # Load workflow and randomize the noise seed
 $wf = Get-Content -Raw (Join-Path $PSScriptRoot 'minimax text to image.json') | ConvertFrom-Json
@@ -69,7 +70,7 @@ while ((Get-Date) -lt $deadline) {
 }
 if (-not $result) { throw "Timed out waiting for prompt $id" }
 
-if ($result.status.status -eq 'error') {
+if ($result.status.status_str -eq 'error' -or -not $result.status.completed) {
     Write-Output "WORKFLOW ERROR:"
     $result.status.messages | ConvertTo-Json -Depth 10
     exit 1

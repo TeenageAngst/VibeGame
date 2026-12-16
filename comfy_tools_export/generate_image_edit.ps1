@@ -23,6 +23,22 @@ $wf = Get-Content -Raw (Join-Path $PSScriptRoot 'minimax image edit.json') | Con
 if (-not $Prompt) { throw "Missing -Prompt" }
 if (-not $Source) { throw "Missing -Source" }
 if (-not (Test-Path $Source)) { throw "Source image not found: $Source" }
+if ($Source2 -and -not (Test-Path $Source2)) { throw "Source2 image not found: $Source2" }
+if ($Mask -and -not (Test-Path $Mask)) { throw "Mask image not found: $Mask" }
+if ($Megapixels -le 0) { throw "-Megapixels must be positive (got $Megapixels)" }
+# Validate mask-related options BEFORE uploading anything, so a bad combination
+# fails fast instead of after three uploads.
+if ($Feather -lt 0 -or $Feather -gt 31) { throw "-Feather must be 0-31 (ImageBlur blur_radius range), got $Feather" }
+if ($Feather -gt 0 -and -not $Mask) { throw "-Feather requires -Mask (it blurs the composite mask)" }
+if ($DifferentialDiffusion -and -not $Mask) { throw "-DifferentialDiffusion requires -Mask (DD reads the mask from the latent noise mask)" }
+if ($DDStrength -lt 0 -or $DDStrength -gt 1) { throw "-DDStrength must be 0-1, got $DDStrength" }
+
+# ComfyUI upload responses carry {name, subfolder, type}; LoadImage needs
+# "subfolder/name" when a subfolder is present, bare name otherwise.
+function Get-UploadedName($up) {
+    if ($up.subfolder) { return "$($up.subfolder)/$($up.name)" }
+    return $up.name
+}
 
 # Canvas override: both or neither (default follows image_1's dimensions)
 if (($Width -gt 0) -ne ($Height -gt 0)) { throw "Use -Width and -Height together" }
@@ -39,7 +55,7 @@ $wf.'56'.inputs.'resize_type.megapixels' = $Megapixels
 # other's uploaded file server-side; avoid parallel runs sharing input basenames.
 $up = curl.exe -s -X POST -F "image=@$Source" -F "overwrite=true" -F "subfolder=" -F "type=input" "$comfy/upload/image" | ConvertFrom-Json
 if (-not $up.name) { throw "Upload failed: $($up | ConvertTo-Json -Compress)" }
-$wf.'45'.inputs.image = $up.name
+$wf.'45'.inputs.image = Get-UploadedName $up
 
 # Rebuild conditioning slots: point image_1 at Resize node 48 (NOT raw LoadImage 45)
 # so the node-56 megapixel cap applies.
@@ -49,14 +65,24 @@ $n32 = @{}
 foreach ($p in $wf.'32'.inputs.PSObject.Properties) { if ($p.Name -notlike 'images.image_*') { $n32[$p.Name] = $p.Value } }
 $n32['images.image_1'] = @('48', 0)
 if ($Source2) {
-    if (-not (Test-Path $Source2)) { throw "Source2 image not found: $Source2" }
     $up2 = curl.exe -s -X POST -F "image=@$Source2" -F "overwrite=true" -F "subfolder=" -F "type=input" "$comfy/upload/image" | ConvertFrom-Json
     if (-not $up2.name) { throw "Upload2 failed: $($up2 | ConvertTo-Json -Compress)" }
     $wf | Add-Member -MemberType NoteProperty -Name '46' -Value ([pscustomobject]@{
         class_type = 'LoadImage'
-        inputs     = [pscustomobject]@{ image = $up2.name }
+        inputs     = [pscustomobject]@{ image = Get-UploadedName $up2 }
     })
-    $n32['images.image_2'] = @('46', 0)
+    # Cap reference 2 at the same megapixel budget as reference 1 (node 56);
+    # feeding it raw let an oversized Source2 blow the VRAM budget node 56 guards.
+    $wf | Add-Member -MemberType NoteProperty -Name '47' -Value ([pscustomobject]@{
+        class_type = 'ResizeImageMaskNode'
+        inputs     = [pscustomobject]@{
+            input                    = @('46', 0)
+            resize_type              = 'scale total pixels'
+            'resize_type.megapixels' = $Megapixels
+            scale_method             = 'area'
+        }
+    })
+    $n32['images.image_2'] = @('47', 0)
     Write-Output ("Source2: {0} (uploaded as {1})" -f $Source2, $up2.name)
 }
 $wf.'32'.inputs = [pscustomobject]$n32
@@ -66,12 +92,11 @@ $wf.'32'.inputs = [pscustomobject]$n32
 # White = edit region, black = preserved. Kept out of the workflow file (like the Source2
 # LoadImage) so mask-less runs never validate a placeholder.
 if ($Mask) {
-    if (-not (Test-Path $Mask)) { throw "Mask image not found: $Mask" }
     $upm = curl.exe -s -X POST -F "image=@$Mask" -F "overwrite=true" -F "subfolder=" -F "type=input" "$comfy/upload/image" | ConvertFrom-Json
     if (-not $upm.name) { throw "Mask upload failed: $($upm | ConvertTo-Json -Compress)" }
     $wf | Add-Member -MemberType NoteProperty -Name '63' -Value ([pscustomobject]@{
         class_type = 'LoadImage'
-        inputs     = [pscustomobject]@{ image = $upm.name }
+        inputs     = [pscustomobject]@{ image = Get-UploadedName $upm }
     })
     # Sub-inputs of ResizeImageMaskNode's dynamic combo use the dotted 'resize_type.' prefix
     # (same convention as the workflow's own 'resize_type.megapixels' on node 56).
@@ -103,11 +128,22 @@ if ($Mask) {
     # composite gets the blurred version.
     $compositeMask = '67'
     if ($Feather -gt 0) {
+        # Node 67 emits a MASK but ImageBlur takes an IMAGE: feeding the mask
+        # straight in fails graph validation. Convert MASK -> IMAGE -> blur ->
+        # MASK (red channel, same convention as node 67).
         $wf | Add-Member -MemberType NoteProperty -Name '68' -Value ([pscustomobject]@{
-            class_type = 'ImageBlur'
-            inputs     = [pscustomobject]@{ image = @('67', 0); blur_radius = $Feather; sigma = 1.0 }
+            class_type = 'MaskToImage'
+            inputs     = [pscustomobject]@{ mask = @('67', 0) }
         })
-        $compositeMask = '68'
+        $wf | Add-Member -MemberType NoteProperty -Name '69' -Value ([pscustomobject]@{
+            class_type = 'ImageBlur'
+            inputs     = [pscustomobject]@{ image = @('68', 0); blur_radius = $Feather; sigma = 1.0 }
+        })
+        $wf | Add-Member -MemberType NoteProperty -Name '70' -Value ([pscustomobject]@{
+            class_type = 'ImageToMask'
+            inputs     = [pscustomobject]@{ image = @('69', 0); channel = 'red' }
+        })
+        $compositeMask = '70'
     }
     # Pixel-exact guarantee: the noise mask's preserve path proved unreliable on Desktop
     # 0.49.1 (black regions sometimes decode flat gray), so composite the model output
@@ -134,7 +170,6 @@ if ($Mask) {
 # masked region as an island. Needs -Mask: DD reads the region from the latent noise
 # mask (node 65). Client-side graph patch only - nothing installed on the server.
 if ($DifferentialDiffusion) {
-    if (-not $Mask) { throw "-DifferentialDiffusion requires -Mask (DD reads the mask from the latent noise mask)" }
     $wf | Add-Member -MemberType NoteProperty -Name 'dd' -Value ([pscustomobject]@{
         class_type = 'DifferentialDiffusion'
         inputs     = [pscustomobject]@{ model = @('29', 0); strength = $DDStrength }
@@ -162,7 +197,7 @@ if ($DryRun) {
     Write-Output 'DRY RUN - payload built, not queued (source/mask images were still uploaded to the server)'
     Write-Output ("  image_1 <- {0} (uploaded as {1})" -f $Source, $wf.'45'.inputs.image)
     if ($Source2) { Write-Output ("  image_2 <- {0} (node 46 injected)" -f $Source2) }
-    if ($Mask) { Write-Output ("  mask <- {0} (nodes 63-68 injected, KSampler latent masked + composite preserve)" -f $Mask) }
+    if ($Mask) { Write-Output ("  mask <- {0} (nodes 63-70 injected, KSampler latent masked + composite preserve)" -f $Mask) }
     if ($Width -gt 0) { Write-Output "  width/height: override ${Width}x${Height}" } else { Write-Output '  width/height: source-derived' }
     exit 0
 }
@@ -201,7 +236,7 @@ while ((Get-Date) -lt $deadline) {
 }
 if (-not $result) { throw "Timed out waiting for prompt $id" }
 
-if ($result.status.status -eq 'error') {
+if ($result.status.status_str -eq 'error' -or -not $result.status.completed) {
     Write-Output "WORKFLOW ERROR:"
     $result.status.messages | ConvertTo-Json -Depth 10
     exit 1

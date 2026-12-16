@@ -23,6 +23,13 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
+if ($Width -le 0 -or $Height -le 0) { throw "-Width/-Height must be positive (got ${Width}x${Height})" }
+if ($Grow -lt 0) { throw "-Grow must be >= 0 (got $Grow)" }
+if ($RX -eq 0 -or $RY -eq 0) { throw "-RX/-RY must be positive, or -1 for half-canvas" }
+if ($Points -and $Polygons) { throw "Use -Points or -Polygons, not both (ambiguous which shapes to draw)" }
+$outDir = Split-Path $Out -Parent
+if ($outDir -and -not (Test-Path $outDir)) { New-Item -ItemType Directory -Force $outDir | Out-Null }
+
 if ($X -lt 0) { $X = [int]($Width / 2) }
 if ($Y -lt 0) { $Y = [int]($Height / 2) }
 if ($RX -lt 0) { $RX = [int]($Width / 2) }
@@ -31,7 +38,7 @@ if ($RY -lt 0) { $RY = [int]($Height / 2) }
 $poly = @()
 if ($Shape -eq 'polygon') {
     if (-not $Points) { throw "-Shape polygon requires -Points 'x1,y1;x2,y2;...'" }
-    foreach ($p in ($Points -split ';')) {
+    foreach ($p in ($Points -split ';' | Where-Object { $_.Trim() })) {
         $xy = $p.Trim() -split ','
         if ($xy.Count -ne 2) { throw "bad vertex '$p' in -Points (want 'x,y')" }
         $poly += [int]$xy[0].Trim()
@@ -41,9 +48,9 @@ if ($Shape -eq 'polygon') {
 }
 $polygons = @()
 if ($Polygons) {
-    foreach ($pg in ($Polygons -split '\|')) {
+    foreach ($pg in ($Polygons -split '\|' | Where-Object { $_.Trim() })) {
         $verts = @()
-        foreach ($p in ($pg -split ';')) {
+        foreach ($p in ($pg -split ';' | Where-Object { $_.Trim() })) {
             $xy = $p.Trim() -split ','
             if ($xy.Count -ne 2) { throw "bad vertex '$p' in -Polygons (want 'x,y')" }
             $verts += [int]$xy[0].Trim()
@@ -116,7 +123,8 @@ Set-Shape $g ([System.Drawing.Color]::White) $Grow
 $g.Dispose()
 $bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
 $bmp.Dispose()
-$msg = ("saved {0} ({1}x{2}, {3}" -f $Out, $Width, $Height, $Shape)
+$shapeLabel = if ($polygons.Count -gt 0) { "polygons x$($polygons.Count)" } else { $Shape }
+$msg = ("saved {0} ({1}x{2}, {3}" -f $Out, $Width, $Height, $shapeLabel)
 if ($Grow -gt 0) { $msg += ", grow $Grow" }
 $msg += ")"
 Write-Output $msg

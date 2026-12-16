@@ -17,6 +17,7 @@ folder into any project and call the scripts from there.
 | `make_mask.ps1` | Generates a binary mask PNG (white = edit region, black = preserved); ellipse/rect/polygon shapes, `-Grow` dilates, `-Over` writes a red-tint placement preview over a source image |
 | `mask_verify.ps1` | Verifies a masked edit against its source: preserve drift outside the mask (feather band excluded), change inside, and a diff map PNG (red = changed, blue = leak, olive = band shift) |
 | `patch_composite.py` | Donor-patch composite: isolate a region from one render (polygon + feathered alpha), optionally color-match it onto a base region, composite over a target region - fixes masked-fill color/style drift deterministically (needs numpy/PIL/scipy) |
+| `place_kit_piece.py` | Affine-place an isolated kit piece into a base render at explicit target corners (canon-anchored geometry; `--mirror` for the opposite iso face) |
 | `match_colors.ps1` | Pulls an image's color statistics (per-channel mean/std) onto a reference image's palette — undoes VAE color drift |
 | `LESSONS.md` | The hard-won rules behind this toolkit: hop limits, no-resize policy, 4MP iteration, masking dos/don'ts, color drift |
 

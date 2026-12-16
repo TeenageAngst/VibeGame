@@ -17,6 +17,7 @@ Usage:
       [--mirror] --out out.png
 """
 import argparse
+import os
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -60,32 +61,53 @@ def main():
             pts.append((float(x), float(y)))
         return pts
 
+    if a.feather < 0:
+        raise ValueError("--feather must be >= 0")
     base = Image.open(a.base).convert("RGB")
     kit = Image.open(a.kit).convert("RGBA")
+    kit_pts = parse_pts(a.kit_polygon)
+    if len(kit_pts) < 3:
+        raise ValueError("--kit-polygon needs at least 3 points")
     if a.mirror:
+        # Mirror the polygon with the image, or the mask lands on the wrong
+        # region of the flipped kit (only symmetric pieces survived this).
+        kit_pts = [(kit.width - 1 - x, y) for x, y in kit_pts]
         kit = kit.transpose(Image.FLIP_LEFT_RIGHT)
 
-    kmask = poly_mask(kit.size, parse_pts(a.kit_polygon))
+    kmask = poly_mask(kit.size, kit_pts)
     bbox = kmask.getbbox()
     if not bbox:
         raise ValueError("empty kit polygon")
     kit = kit.crop(bbox)
-    alpha = kmask.crop(bbox).filter(ImageFilter.GaussianBlur(a.feather))
-    kit.putalpha(alpha)
-    # Snap green-dominant pixels to transparent: kit polygons traced by eye clip a few
-    # rows of the roll's green background at region borders, and that green would ride
-    # onto the base image. Measured on input rgb (despill-free), same rule as the
-    # sheet keyer.
+    # Snap green-dominant pixels to transparent BEFORE feathering, so the
+    # green edge softens instead of leaving a hard transparent bite. Kit
+    # polygons traced by eye clip a few rows of the roll's green background
+    # at region borders. Measured on input rgb (despill-free), same rule as
+    # the sheet keyer.
     ka = np.array(kit)
     r = ka[:, :, 0].astype(np.int16)
     g = ka[:, :, 1].astype(np.int16)
     b = ka[:, :, 2].astype(np.int16)
     dom = g - np.maximum(r, b)
-    ka[:, :, 3] = np.where(dom > 115, 0, ka[:, :, 3]).astype(np.uint8)
-    kit = Image.fromarray(ka)
-    kit.save(a.out.replace(".png", "-kit.png"))  # reusable kit piece
+    alpha = np.minimum(np.array(kmask.crop(bbox)), ka[:, :, 3])
+    alpha = np.where(dom > 115, 0, alpha).astype(np.uint8)
+    # Pad before blurring: GaussianBlur treats outside-the-crop as black, so
+    # blurring the tight bbox crop shrinks alpha wherever the polygon touches
+    # the bbox edge (a halo of base showing through the piece border).
+    pad = max(1, int(a.feather * 3))
+    alpha_img = Image.fromarray(alpha)
+    padded = Image.new("L", (alpha_img.width + 2 * pad, alpha_img.height + 2 * pad), 0)
+    padded.paste(alpha_img, (pad, pad))
+    alpha = padded.filter(ImageFilter.GaussianBlur(a.feather)).crop(
+        (pad, pad, pad + alpha_img.width, pad + alpha_img.height))
+    kit.putalpha(alpha)
+    stem, _ext = os.path.splitext(a.out)
+    kit.save(stem + "-kit.png")  # reusable kit piece
 
-    tl, tr, br, bl = parse_pts(a.target_corners)
+    corners = parse_pts(a.target_corners)
+    if len(corners) != 4:
+        raise ValueError("--target-corners needs exactly 4 points (TL;TR;BR;BL)")
+    tl, tr, br, bl = corners
     # Output canvas: target bbox, axis-aligned.
     xs = [tl[0], tr[0], br[0], bl[0]]
     ys = [tl[1], tr[1], br[1], bl[1]]
@@ -100,8 +122,17 @@ def main():
     pred = A @ np.array([br[0] - ox, br[1] - oy, 1])
     err = max(abs(pred[0] - (W - 1)), abs(pred[1] - (H - 1)))
     print(f"affine BR check: err {err:.1f} px (kit space)")
+    if err > 2:
+        print("WARNING: target corners are not a parallelogram; the affine "
+              "placement will skew the piece (BR corner will not land)")
 
-    rgb = kit.convert("RGB").transform((ow, oh), Image.AFFINE,
+    # Premultiply RGB by alpha before the affine resample: bicubic over
+    # straight-alpha pixels drags the RGB of fully transparent (green/black)
+    # border pixels into the visible edge as a fringe.
+    ka = np.array(kit).astype(np.float64)
+    ka[:, :, :3] *= (ka[:, :, 3:4] / 255.0)
+    premul = Image.fromarray(ka.astype(np.uint8), "RGBA")
+    rgb = premul.convert("RGB").transform((ow, oh), Image.AFFINE,
                                        (A[0, 0], A[0, 1], A[0, 2],
                                         A[1, 0], A[1, 1], A[1, 2]),
                                        resample=Image.BICUBIC)
@@ -109,7 +140,12 @@ def main():
                                        (A[0, 0], A[0, 1], A[0, 2],
                                         A[1, 0], A[1, 1], A[1, 2]),
                                        resample=Image.BICUBIC)
-    placed = rgb
+    # Un-premultiply against the transformed alpha.
+    pa = np.array(al).astype(np.float64)
+    prgb = np.array(rgb).astype(np.float64)
+    nz = pa > 0
+    prgb[nz] = np.clip(prgb[nz] * 255.0 / pa[nz][:, None], 0, 255)
+    placed = Image.fromarray(prgb.astype(np.uint8), "RGB")
     placed.putalpha(al)
     out = base.copy()
     out.paste(placed, (ox, oy), placed)

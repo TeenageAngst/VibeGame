@@ -9,7 +9,7 @@ at full resolution for future sprite work.
 Keying notes (why this is not just cleanup.py's key_out):
   * Edited rolls' backgrounds drift off pure #00FF00, so the chroma ramp
     leaves a semi-transparent green veil; any pixel still green-dominant
-    (g - max(r,b) > 160) is snapped to fully transparent after keying.
+    (g - max(r,b) > 115) is snapped to fully transparent after keying.
   * The largest-component bbox crop can still contain speckle pixels inside
     the bbox, so non-kept components are zeroed before cropping.
   * Detail crops are keyed too, so green screen margins vanish into the
@@ -117,13 +117,26 @@ def keyed_file(fname):
 def fit(img, box_w, box_h):
     s = min(box_w / img.width, box_h / img.height, 1.0)
     if s < 1.0:
-        img = img.resize((max(1, int(img.width * s)), max(1, int(img.height * s))),
-                         Image.Resampling.LANCZOS)
+        # Premultiply before resizing: LANCZOS over straight-alpha RGBA drags
+        # the RGB of transparent pixels (despilled green/black) into the
+        # silhouette edge as a fringe on the sheet.
+        arr = np.array(img).astype(np.float64)
+        arr[:, :, :3] *= (arr[:, :, 3:4] / 255.0)
+        img = Image.fromarray(arr.astype(np.uint8), "RGBA").resize(
+            (max(1, int(img.width * s)), max(1, int(img.height * s))),
+            Image.Resampling.LANCZOS)
+        arr = np.array(img).astype(np.float64)
+        nz = arr[:, :, 3] > 0
+        arr[nz, :3] = np.clip(arr[nz, :3] * 255.0 / arr[nz, 3][:, None], 0, 255)
+        img = Image.fromarray(arr.astype(np.uint8), "RGBA")
     return img
 
 
 def main():
-    font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 19)
+    try:
+        font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 19)
+    except OSError:
+        font = ImageFont.load_default()
     n = len(VIEWS)
     width = MARGIN + n * CELL_W + (n + 1) * 8
     height = MARGIN + LABEL_H + VIEW_H + 16 + LABEL_H + DETAIL_H + MARGIN

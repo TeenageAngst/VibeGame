@@ -31,7 +31,9 @@ def stats(arr, mask):
     px = arr[mask > 128]
     if len(px) == 0:
         raise ValueError("empty region for stats")
-    return px.reshape(-1, 3).mean(axis=0), px.reshape(-1, 3).std(axis=0) + 1e-6
+    # Floor the std: a near-flat donor region would otherwise blow the
+    # affine up into clipped noise.
+    return px.reshape(-1, 3).mean(axis=0), np.maximum(px.reshape(-1, 3).std(axis=0), 1.0)
 
 
 def main():
@@ -48,9 +50,16 @@ def main():
     def parse_poly(s):
         pts = []
         for p in s.split(";"):
+            if not p.strip():
+                continue
             x, y = p.split(",")
             pts.append((float(x), float(y)))
+        if len(pts) < 3:
+            raise ValueError(f"polygon needs at least 3 points: {s!r}")
         return pts
+
+    if a.feather < 0:
+        raise ValueError("--feather must be >= 0")
 
     base = Image.open(a.base).convert("RGB")
     donor = Image.open(a.donor).convert("RGB")
@@ -78,7 +87,13 @@ def main():
     crop = Image.fromarray(donor_arr.astype(np.uint8)).crop(db)
     crop = crop.resize(size_t, Image.Resampling.LANCZOS)
     alpha = dmask.crop(db).resize(size_t, Image.Resampling.LANCZOS)
-    alpha = alpha.filter(ImageFilter.GaussianBlur(a.feather))
+    # Pad before blurring so alpha does not shrink where the polygon touches
+    # the crop bbox edge (blur sees black outside the crop).
+    pad = max(1, int(a.feather * 3))
+    padded = Image.new("L", (alpha.width + 2 * pad, alpha.height + 2 * pad), 0)
+    padded.paste(alpha, (pad, pad))
+    alpha = padded.filter(ImageFilter.GaussianBlur(a.feather)).crop(
+        (pad, pad, pad + alpha.width, pad + alpha.height))
     crop.putalpha(alpha)
 
     out = base.copy()
