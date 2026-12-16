@@ -1,0 +1,79 @@
+# Barn building — gospel reference
+
+Status: canon + turnaround in progress (branch `comfy-asset-pipeline`). This document
+plus the turnaround sheet are the single source of truth for the Barn building. Any
+future roll, sprite cut, or variant must cite this doc; deviations get logged here.
+Practice run of the Workshop pipeline + `comfy_tools_export/MULTI_PASS_PLAYBOOK.md`.
+
+- **Canonical roll:** `art/_generated/raw/comfy-barn-459702078276.png` (2048x2048,
+  seed 459702078276, t2i via `comfy_tools_export/generate_image.ps1`, 4MP, 1:1).
+  Rejected first pass: `comfy-barn-182917566167.png` (roof too smooth/uniform —
+  lesson: specify the roof in the prompt or the model ships smooth planks).
+- **Prompt typo ledger:** roll 2's prompt carried "Moxy moody" (typo for "moody");
+  harmless, do not treat as intentional wording.
+- **Gospel sheet:** `art/_generated/candidates/comfy-barn-turnaround.png`
+  (built by `art/_generated/make_barn_sheet.py`; keyed views as `barn-view1..4.png`).
+  Keying note: edited rolls' background green-dominance DECAYS PER HOP (canon dom ~124
+  -> view 4 ~110, min 87), falling below the shared 115 veil-snap, so views 2-4 keyed
+  with green blobs at first. Fix: `key_and_clean(flood_bg=True)` in
+  `make_workshop_sheet.py` - border-connected components of dom>70 pixels are cleared
+  (background touches the border; moss/straw never do). Workshop sheets keep the
+  default (off) so their output is unchanged.
+
+## Faces (canon names)
+
+- **G1** — gable end with the tall double plank doors and the hayloft opening above
+  (winch beam, straw spilling out). Classic barn arrangement.
+- **L1** — blank long wall (front-left in canon): vertical planks, strap bands,
+  stone foundation. Straw bales + pitchfork lean at the G1/L1 corner (canon spot).
+- **L2** — opposite blank long wall.
+- **G2** — plain gable end: no doors, no hayloft.
+
+## Views
+
+| View | File (raw/) | Seed | Shows |
+|------|-------------|------|-------|
+| 1 canonical | `comfy-barn-459702078276.png` | 459702078276 | L1 front-left, G1 front-right |
+| 2 | `comfy-barn-v2-908459691579.png` | 908459691579 | G1 front-left, L2 front-right |
+| 3 | `comfy-barn-v3-711738506172.png` | 711738506172 | L2 front-left, G2 front-right |
+| 4 | `comfy-barn-v4-755858348875.png` | 755858348875 | G2 front-left, L1 front-right |
+
+Views are single edit hops from the previous view's roll (law 1: max 2 hops per chain
+from canon; each view re-anchors on its predecessor, so hop depth stays 1).
+
+## Design canon
+
+- **Form:** large rectangular barn, steep gable roof with deep eave overhangs;
+  visibly bigger and taller than the Workshop hut.
+- **Roof:** uneven weathered shingles/planks, faded grey mixed with dull oxblood,
+  moss tufts in the seams, broken and missing edges. Never uniform, never clean.
+- **Walls:** vertical plank siding, weathered desaturated grey-brown, cracked grain;
+  black iron strap bands with rivets at eave line, mid-height and base line.
+- **Foundation:** rough grey stone blocks, moss in the joints.
+- **Openings:** G1 = tall double plank door (two leaves, black iron strap hinges,
+  slide latch) with the hayloft opening above (winch beam, straw). L1/L2/G2 = none.
+- **Props (canon spot):** two straw bales + pitchfork at the G1/L1 corner; hayloft
+  straw spill. Props may shift between views (painterly licence) — canon = view 1.
+- **Render style:** dark fantasy, Diablo II painterly; desaturated muted earth tones;
+  moody low-key directional light with cold rim light. Never cute, never saturated.
+- **In engine:** 256x512 RGBA contract applies when cut (feet on y=480).
+
+## Regeneration rules
+
+- Canonical base = view 1 raw file. New angles = single edit hops from it, max 2 hops
+  per chain (LESSONS law 1). Iterate at 4MP, hero at 8MP, never resize outputs.
+- Green screen contract: flat pure `#00FF00`, no ground plane, no cast shadow, no text.
+- Prompts carry: isometric 2:1, Diablo II painterly, the canon materials list above,
+  and an explicit roof description (the roll-1 lesson).
+- State changes (open doors etc.): follow `comfy_tools_export/MULTI_PASS_PLAYBOOK.md`
+  — state from the source, materials from donors, artifact passes verified separately.
+
+## Known drift (do not propagate)
+
+- Bales/pitchfork corner shifts between views (canon = G1/L1 corner).
+- View-to-view roof shingle pattern varies (painterly licence; the LANGUAGE of the
+  roof — uneven, oxblood+grey, mossy — is the canon, not the exact pattern).
+
+## Open-door variant (playbook practice run)
+
+Pending: multi-pass chain on G1's double doors once the turnaround set is signed off.
