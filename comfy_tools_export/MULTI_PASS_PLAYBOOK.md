@@ -119,6 +119,55 @@ own and fails in isolation. Rolls are cheap — passes are the cheap half.
   that blend gently into the surrounding wall" + symmetry pinned ("one leaf per
   side, neither disappears") produced zero linework artifacts in one roll.
 
+## Masking is preservation, not invention (owner ruling, 2026-12-15)
+
+Masking's preserve half is proven (0.00-0.06/255 outside the mask); its fill half
+is model-limited. Regenerating keeps beating masked state edits because the model
+paints the whole image coherently in one decode and owns its own edges, while a
+masked fill must invent content that continues texture, lighting, and style across
+a seam it did not choose. No feather radius fixes an invention problem, and every
+cleanup pass spends another VAE hop. Invert the default:
+
+- **Regenerate / maskless reference edit is the primary technique** for standalone
+  assets and state changes. Judge at 256px for style, scale, and palette, not
+  pixel identity. For state pairs (open/closed), regenerate BOTH states maskless
+  from the same canon sheet and seed family so they are siblings, instead of
+  masking one state onto the other.
+- **Masking is for preservation:** the image is finished and one bounded thing
+  changes while the rest stays pixel-identical — recolor a roof, remove a stray
+  artifact, add a sign, fix one window, change hardware. Fill is simple, border
+  sits on low-contrast ground, failure stays local. Masking as pure SELECTION for
+  deterministic work (donor patch, recolor, warp, keying, mask_verify) is always
+  in bounds; nothing is invented.
+- **Mask area is not invention size.** A door is a small patch of pixels but a
+  whole state change: interior, occlusion, perspective, and lighting must all be
+  invented inside the hole. If the change can be described as a small delta to a
+  finished image, mask it. If it describes a whole object or a whole state,
+  regenerate it.
+- **ComfyUI's built-in masking nodes are plumbing, not a cure.** MaskEditor,
+  `Set Latent Noise Mask` + `Differential Diffusion`, `InpaintModelConditioning`,
+  and `grow_mask_by` on the inpaint encode deliver a mask to a model more cleanly;
+  Qwen-Image's inpaint ControlNet patch and dedicated fill models (Flux Fill)
+  blend seams better. None of them remove the invention-inside-a-boundary problem,
+  and the model weights are separate downloads.
+
+### Doors: make the leaf a layer, not a fill
+
+A door opening is a rigid transform, and deterministic transforms do not
+hallucinate. Preferred route, in order:
+
+1. **Separate layer.** Generate the building with a dark open doorway and the door
+   leaf as its own sprite from the sheet; pivot and swing the leaf in Godot or
+   Blender. Closed / ajar / open come from one asset, animated and reusable.
+   Generation only has to nail the leaf and the hole once, separately.
+2. **Maskless reference edit** of the whole building, positive edge wording,
+   symmetry pinned (barn v7 pattern).
+3. **Regenerate both states** from the same canon and seed family.
+4. **Masked inpaint only with geometry supplied:** rough blockout of the open door
+   through depth/canny ControlNet so perspective is given, not invented; mask =
+   door + swing + interior + margin; differential diffusion on; crop-zoom the
+   region so the model spends its pixels there. One reseed, then switch strategy.
+
 ## Case study: Workshop open door, v1->v6
 
 Ledger lives in `docs/art/workshop-building.md` ("Open-door variants"). One line per
