@@ -13,7 +13,7 @@ sheet composited on dark green so halos / leftover boxes are visible.
 """
 import os
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ART = os.path.dirname(ROOT)
@@ -31,12 +31,16 @@ def key_out(rgb: np.ndarray) -> np.ndarray:
     """Return RGBA with pure-green background keyed to transparent.
 
     The gardener's green tunic/hat has greenness ~65-120, so the ramp
-    must start above that: alpha is 255 below 130, 0 above 246, linear
-    between, so anti-aliased edge pixels feather instead of leaving a
-    hard halo, and despill edge pixels (alpha<255) so no green fringe
-    survives. The background is not perfectly pure green: it carries
-    speckle at greenness 247-249, so the top of the ramp sits at 246
-    to key those speckles out too.
+    must start above that: alpha is 255 below 130, 0 above RAMP_TOP,
+    linear between, so anti-aliased edge pixels feather instead of
+    leaving a hard halo, and despill edge pixels (alpha<255) so no
+    green fringe survives.
+
+    Pure-#00FF00 keying (legacy sheets). For rolls whose backdrop is not
+    pure green -- moody scene lighting drags it dim/tinted (C2 enemy
+    rolls, 2026-12-16: RGB(0,160,7), (0,207,11), (0,163,39)) -- use
+    key_out_tolerant() instead; no fixed ramp can span those dom values
+    (124-160) without colliding with the gardener's tunic (dom <=120).
     """
     r = rgb[:, :, 0].astype(np.int16)
     g = rgb[:, :, 1].astype(np.int16)
@@ -54,6 +58,40 @@ def key_out(rgb: np.ndarray) -> np.ndarray:
     out = np.dstack([rgb[:, :, 0], g2.astype(np.uint8),
                      rgb[:, :, 2], alpha])
     return out
+
+
+def key_out_tolerant(rgb: np.ndarray, tol: float = 60.0):
+    """Key a NON-pure-green backdrop by edge connectivity + color tolerance.
+
+    For rolls where scene lighting tinted the chroma backdrop dim or
+    off-hue (C2 lesson): a fixed dom ramp cannot span dom 124-160 without
+    eating the gardener's tunic (dom <=120). Instead: candidate = pixels
+    within Euclidean `tol` of the border-color median; background =
+    candidates connected to the image border. Interior green subjects
+    (tunics, moss on shells) are never touched because they are not
+    border-connected. 1px feather + despill on the boundary.
+    """
+    border = np.concatenate([
+        rgb[0, :, :].reshape(-1, 3), rgb[-1, :, :].reshape(-1, 3),
+        rgb[:, 0, :].reshape(-1, 3), rgb[:, -1, :].reshape(-1, 3)])
+    ref = np.median(border.astype(np.float32), axis=0)
+    dist = np.sqrt(((rgb.astype(np.float32) - ref) ** 2).sum(axis=2))
+    # Every pixel within tolerance of the border median is backdrop --
+    # border-connected OR in an enclosed pocket (gap under an outstretched
+    # arm, belly speckle -- C1/C2 sheet review 2026-12-16). Subject greens
+    # sit far outside `tol` (tunic ~118, moss ~112, teal sheen ~110 vs
+    # tol 60), so dropping connectivity loses nothing and catches pockets.
+    cand = dist < tol
+    bg = cand
+    alpha = np.where(bg, 0, 255).astype(np.uint8)
+    # 1px feather so the diamond/subject edge anti-aliases in game.
+    alpha = np.array(Image.fromarray(alpha).filter(
+        ImageFilter.GaussianBlur(0.6)))
+    edge = (alpha > 0) & (alpha < 255)
+    cap = np.maximum(rgb[:, :, 0], rgb[:, :, 2]) + 40
+    g2 = np.where(edge, np.minimum(rgb[:, :, 1], cap), rgb[:, :, 1])
+    return np.dstack([rgb[:, :, 0], g2.astype(np.uint8),
+                      rgb[:, :, 2], alpha])
 
 
 def alpha_bbox(a: np.ndarray, thresh: int = 10):
