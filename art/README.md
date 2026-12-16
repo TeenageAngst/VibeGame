@@ -29,6 +29,17 @@ art/
   objects/
     refs/                   item/object reference renders (empty; README)
     sheets/                 generated item/object sheets (empty; README)
+    raw/                    green-screen prop/tree/material rolls (added 2026-12-16)
+
+  terrain/                  family ground tiles (added 2026-12-16, family art plan):
+    raw/                    full-bleed t2i texture rolls (comfy-*.png; NO green
+                            screen -- ground rolls are full-bleed, masked not keyed)
+    views/                  game-ready 256x512 RGBA tile frames (diamond 256x139
+                            at y=373, via _scripts/make_ground_tile.py)
+
+  creatures/                critters + enemies (added 2026-12-16, family art plan):
+    raw/                    green-screen character rolls (comfy-<creature>-<seed>.png)
+    sheets/                 turnarounds + fitted 256x512 frames (after owner review)
 
   _scripts/                 all pipeline scripts + the keying library
   _generated/               legacy home of cleaned game sprites (see below)
@@ -56,6 +67,7 @@ art/
 | `make_barn_layer_poc.py` | barn roll pair (CLI args) | `buildings/barn/views/barn-layered-*.png`, zooms to `.../_scratch/` |
 | `make_tracer_ref_sheet.py` | `characters/refs/overwatch/tracer-fullbody.png` | `characters/sheets/tracer-ref-sheet.png` |
 | `make_tracer_turnaround_sheet.py` | CLI `--view` paths | CLI `<out.png>` (run from repo root) |
+| `make_ground_tile.py` | `terrain/raw/` full-bleed textures | `terrain/views/` tile frames (CLI: in.png out.png); flattens baked vignette/gradient by default (`flatten_lighting`, 2026-12-16) |
 | `make_iso_sprites.py` | `%TEMP%` zip downloads | `_generated/clean/`, `_generated/candidates/` (historical) |
 
 Gospel docs for each building live in `docs/art/<building>-building.md` and cite

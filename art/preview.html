@@ -4,14 +4,29 @@
 <meta charset="utf-8">
 <title>VibeGame asset preview</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #14181c; }
-  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
-  img { max-width: 92vw; max-height: 84vh; image-rendering: auto; box-shadow: 0 0 24px rgba(0,0,0,.6); }
-  .cap { color: #9fb3a8; font: 13px/1.4 monospace; }
+  html, body { margin: 0; background: #14181c; }
+  body { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 16px 0 60px; }
+  h2 { color: #cfe0d6; font: 600 18px/1.4 monospace; margin: 8px 0 0; }
+  .sheet { max-width: 96vw; box-shadow: 0 0 24px rgba(0,0,0,.6); image-rendering: auto; }
+  .tall { width: min(1100px, 96vw); }
+  .cap { color: #9fb3a8; font: 13px/1.5 monospace; max-width: 96vw; }
 </style>
 </head>
 <body>
-<img src="buildings/blacksmith/sheets/comfy-blacksmith-turnaround.png" alt="asset preview">
-<div class="cap">art/buildings/blacksmith/sheets/comfy-blacksmith-turnaround.png - BLACKSMITH building sheet: 4 keyed rotation views + canon detail crops. Barn sheet also available (buildings/barn/sheets/comfy-barn-turnaround.png); style-test rolls rendering.</div>
+  <h2>Terrain matrix — 4 families × 6 types (v1 base + v2 alternation)</h2>
+  <img class="sheet tall" src="_preview-terrain-matrix.png" alt="terrain matrix">
+  <div class="cap">terrain/views/ground-*.png — each row a tile type, left = v1 base keeper, right = v2 alternation partner (placement alternation so repeated tiles never read identically). "no v2" = the type exhausted its 2-roll budget (scifi tilled-rows/forest-floor/mine-stone, fantasy forest-floor/farm-dirt); v1 still ships for those. Cropped to the shipped 256×139 diamond.</div>
+
+  <h2>Crop growth-stage ladders (Cute baseline) — 8 crops, stage 1 → 4</h2>
+  <img class="sheet tall" src="_preview-crop-ladders.png" alt="crop ladders contact sheet">
+  <div class="cap">objects/raw/comfy-crop-*-ladder-*.png — each row is one crop's four growth stages left-to-right, split from a single 16:9 roll so plant geometry stays consistent by construction. Corn &amp; tomato &amp; wheat on 1 roll; pumpkin/potato/sunflower on 2 (fruit-progression re-rolls); strange-corn on 3 (glow confined to plant surfaces); starbloom on 1. Stage sprites in objects/raw/comfy-crop-&lt;crop&gt;-stage1..4.png.</div>
+
+  <h2>Fence pieces (Cute baseline) — post / rail / corner / gate closed / gate open</h2>
+  <img class="sheet" src="_preview-fences.png" alt="fence pieces contact sheet">
+  <div class="cap">objects/raw/comfy-fence-*.png — matching honey-wood Cute set. Owner approved the look but flagged 3 pieces; rail/corner/gate-open are RE-ROLLING now to match the post + gate-closed anchors (square chamfer posts, 1 rail per span, no picket stubs). Sheet rebuilds when the re-rolls land.</div>
+
+  <h2>Corn growth stages — fitted 256×512 frames (WIRED into plots)</h2>
+  <img class="sheet" src="_generated/clean/_preview-comfy-corn-stages.png" alt="corn fitted stages">
+  <div class="cap">_generated/clean/comfy-crop-corn-stage1..4.png — the approved corn ladder sprites fitted bottom-center, feet@y=480, into 256×512 frames with a single shared down-scale to the Kenney corn's on-screen footprint (~210px grown). In-game a corn plot steps sprout → young → cobbing → grown over the unchanged 5s timer, then holds grown until harvested. Strange corn keeps its purple double textures.</div>
 </body>
 </html>
