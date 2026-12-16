@@ -85,9 +85,24 @@ Chain per `comfy_tools_export/MULTI_PASS_PLAYBOOK.md`, on G1's double doors.
   one per side, neither disappears"): BOTH leaves open, correct weathered material
   and black iron. Materials already on-palette, so the donor-warp pass was SKIPPED
   (warp is for drifted materials). Smear halo + threshold mottle remained.
-- **v1** `barn-opendoor-v1.png` — CURRENT CANDIDATE — one luminance-keyed crush over
-  the doorway ring (T=105, F=0.30): leaf wood (mid-lum, brown) untouched, bright
-  mottle crushed. Verified 0.00/255, 0 leaks vs geo2. 256px check: clean open doors.
+- **v1** `barn-opendoor-v1.png` — one luminance-keyed crush over the doorway ring
+  (T=105, F=0.30): leaf wood (mid-lum, brown) untouched, bright mottle crushed.
+  Verified 0.00/255, 0 leaks vs geo2. Clean at 256px, but owner flagged "the edges
+  of the open door are messed up": geo2's leaves carry black ink outlines and the
+  crush left straight-bordered mottle bands. Superseded by v6.
+- **v5 (assembly)** `barn-opendoor-v5.png` — ARCHIVED: full deterministic assembly
+  (canon doorway darkened to interior + canon leaves warped onto open quads +
+  hand-shaded projection cues). Edges were perfectly clean, but hand-shading could
+  not sell 3D projection (void too black, thickness strips read as poles, top
+  highlight as scratches) - it read as a closed door. Lesson: deterministic assembly
+  cleans edges but cannot invent projection lighting; the hybrid below keeps both.
+- **v6** `barn-opendoor-v6.png` — CURRENT CANDIDATE — hybrid: geo2's convincing open
+  state (geometry, interior, lighting) + v1's halo crush + BOTH LEAVES REPLACED with
+  clean canon-texture warps on the same quads grown 6px (feather 3), so geo2's ink
+  outlines fall inside the warp alpha and the canon's own painterly door edges sit at
+  the leaf borders; median patch removed the residual ink sliver at the left leaf
+  edge. Verified 0.00/255, 0 leaks vs geo2 (union mask). 256px clean; leaf edges are
+  feathered canon wood, no ink.
 - **Failed cleanups, archived with reasons** (the mottle is MID-FREQUENCY blobs,
   10-30px, which defeats every despeckle move in the kit):
   - `v2-failed`: grey-key blur (max-min<18) also caught desaturated leaf wood and
