@@ -41,12 +41,22 @@ art/characters/sheets/*
 # Reference material at any level (copyrighted sources)
 art/**/refs/
 
-# Generated art cruft - regenerable ComfyUI rolls, scratch work, verification
-# previews, and superseded rolls never enter git. Final assets live in views/
-# and _generated/clean/ only.
+# Generated art cruft - regenerable ComfyUI rolls, scratch work, and
+# superseded rolls never enter git. Final assets live in views/ and
+# _generated/clean/ only. Review sheets (_preview*.png) stay local by
+# default, EXCEPT the ones art/preview.html (the in-app browser view)
+# references - those are tracked on purpose so the page works on a
+# fresh clone.
 art/**/raw/
 art/**/_scratch/
 _preview*.png
+!art/_preview-terrain-matrix.png
+!art/_preview-crop-ladders.png
+!art/_generated/clean/_preview-comfy-corn-stages.png
+!art/_generated/clean/_preview-comfy-fences.png
+!art/_generated/clean/_preview-fence-corner-joins.png
+!art/_generated/clean/_preview-fence-run-join.png
+!art/_generated/clean/_preview-ground-v1v2-pairs.png
 *-superseded*.png
 _check-*.png
 _zoom-*.png
