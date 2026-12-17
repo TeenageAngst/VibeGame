@@ -23,6 +23,7 @@ public partial class MenuDemo : Node3D
 	private readonly List<Orb> _orbs = new();
 
 	private MeshInstance3D _banner = null!;
+	private MeshInstance3D? _heading;
 	private ColorRect _flash = null!;
 	private ColorRect _crt = null!;
 	private CanvasLayer _panelLayer = null!;
@@ -153,6 +154,7 @@ public partial class MenuDemo : Node3D
 			_screen = next;
 			UpdateStateLabel();
 			_world.SetPalette(PaletteFor(next));
+			_world.SetSignature(SignatureFor(next));
 			Flash();
 			_world.PunchOut();
 			_tiles.Clear();
@@ -162,6 +164,8 @@ public partial class MenuDemo : Node3D
 			_loadFill.Visible = false;
 
 			await ToSignal(GetTree().CreateTimer(0.22f), SceneTreeTimer.SignalName.Timeout);
+
+			await UpdateHeadingAsync(next);
 
 			if (next != Screen.Boot)
 				await _tiles.BuildRowsAsync(_baker, BarsFor(next));
@@ -194,8 +198,63 @@ public partial class MenuDemo : Node3D
 		await _tiles.BuildRowsAsync(_baker, BarsFor(_screen));
 	}
 
+	private static string SignatureFor(Screen s) => s switch
+	{
+		Screen.NewGame => "newgame",
+		Screen.Load => "load",
+		Screen.Settings => "settings",
+		Screen.Credits => "credits",
+		Screen.About => "about",
+		_ => "main",
+	};
+
 	private void UpdateStateLabel() =>
 		_stateLabel.Text = (_screen == Screen.Boot ? "BOOT" : _screen.ToString().ToUpperInvariant()) + " · 60HZ";
+
+	/// <summary>Chrome screen heading above the bars ("NEW GAME", "SETTINGS"...).</summary>
+	private async Task UpdateHeadingAsync(Screen s)
+	{
+		string? text = s switch
+		{
+			Screen.NewGame => "NEW GAME",
+			Screen.Load => "LOAD GAME",
+			Screen.Settings => "SETTINGS",
+			Screen.Credits => "CREDITS",
+			Screen.About => "ABOUT",
+			_ => null,
+		};
+		if (text == null)
+		{
+			if (_heading != null) _heading.Visible = false;
+			return;
+		}
+
+		var tex = await _baker.BakeAsync(text, FaceStyle.ChromeTitle);
+		if (_heading == null)
+		{
+			_heading = new MeshInstance3D
+			{
+				Name = "Heading",
+				Position = new Vector3(1.5f, 2.4f, -1.8f),
+				RotationDegrees = new Vector3(90, 0, 0),
+			};
+			AddChild(_heading);
+		}
+		_heading.Mesh = new PlaneMesh { Size = new Vector2(3.9f, 1.22f) };
+		_heading.MaterialOverride = new StandardMaterial3D
+		{
+			ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+			AlbedoTexture = tex,
+			Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+			CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+		};
+		_heading.Visible = true;
+		_heading.Scale = Vector3.One * 0.7f;
+		var tw = CreateTween();
+		tw.TweenProperty(_heading, "scale", Vector3.One, 0.35f)
+			.SetTrans(Tween.TransitionType.Back)
+			.SetEase(Tween.EaseType.Out);
+	}
 
 	// ---------------------------------------------------------------- pieces
 

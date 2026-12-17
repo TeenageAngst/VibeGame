@@ -19,6 +19,7 @@ public partial class Tile3D : StaticBody3D
 	private StandardMaterial3D _faceMat = null!;
 	private StandardMaterial3D? _glowMat;
 	private StandardMaterial3D? _stripMat;
+	private ShaderMaterial? _chromeMat;
 	private Vector3 _basePos;
 	private float _focusAmt;
 	private float _bounce;
@@ -46,20 +47,35 @@ public partial class Tile3D : StaticBody3D
 		if (faceSize == default)
 			faceSize = bar ? new Vector2(2.7f, 0.62f) : new Vector2(1.6f, 0.8f);
 
-		var chrome = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/menu_chrome.gdshader") };
-
 		if (bar)
 		{
-			AddChild(MakeQuad(faceSize.X + 0.14f, faceSize.Y + 0.14f, new Vector3(0, 0, -0.05f), chrome, null));
+			// Chunky chrome body the face plate is mounted on.
+			_chromeMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/menu_chrome.gdshader") };
+			AddChild(new MeshInstance3D
+			{
+				Mesh = new BoxMesh { Size = new Vector3(faceSize.X + 0.28f, faceSize.Y + 0.16f, 0.22f) },
+				Position = new Vector3(0, 0, -0.13f),
+				MaterialOverride = _chromeMat,
+			});
+
+			// Corner rivets holding the plate down.
+			foreach (float sx in new[] { -1f, 1f })
+				foreach (float sy in new[] { -1f, 1f })
+					AddChild(new MeshInstance3D
+					{
+						Mesh = new SphereMesh { Radius = 0.05f, Height = 0.1f, RadialSegments = 16 },
+						Position = new Vector3(sx * (faceSize.X / 2f - 0.04f), sy * (faceSize.Y / 2f - 0.02f), 0.02f),
+						MaterialOverride = _chromeMat,
+					});
 
 			// Chrome sphere end caps.
 			foreach (float sx in new[] { -1f, 1f })
 			{
 				AddChild(new MeshInstance3D
 				{
-					Mesh = new SphereMesh { Radius = faceSize.Y * 0.28f, Height = faceSize.Y * 0.56f, RadialSegments = 32 },
-					Position = new Vector3(sx * (faceSize.X / 2f + 0.05f), 0, 0),
-					MaterialOverride = chrome,
+					Mesh = new SphereMesh { Radius = faceSize.Y * 0.30f, Height = faceSize.Y * 0.60f, RadialSegments = 32 },
+					Position = new Vector3(sx * (faceSize.X / 2f + 0.12f), 0, -0.06f),
+					MaterialOverride = _chromeMat,
 				});
 			}
 
@@ -71,7 +87,7 @@ public partial class Tile3D : StaticBody3D
 				Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
 				AlbedoColor = new Color(Accent.R, Accent.G, Accent.B, 0f),
 			};
-			AddChild(MakeQuad(faceSize.X + 0.6f, faceSize.Y + 0.6f, new Vector3(0, 0, -0.10f), null, _glowMat));
+			AddChild(MakeQuad(faceSize.X + 0.9f, faceSize.Y + 0.8f, new Vector3(0, 0, -0.30f), null, _glowMat));
 
 			_stripMat = new StandardMaterial3D
 			{
@@ -181,6 +197,8 @@ public partial class Tile3D : StaticBody3D
 			float e = 0.7f + 2.1f * _focusAmt;
 			_stripMat.AlbedoColor = new Color(Accent.R * e, Accent.G * e, Accent.B * e, 1f);
 		}
+		// Chrome body absorbs the screen's accent like the rest of the world.
+		_chromeMat?.SetShaderParameter("accent_tint", Accent);
 	}
 
 	private static MeshInstance3D MakeQuad(float w, float h, Vector3 pos, ShaderMaterial? shader, StandardMaterial3D? mat)

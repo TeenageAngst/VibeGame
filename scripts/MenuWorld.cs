@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -38,7 +39,13 @@ public partial class MenuWorld : Node3D
 	private Node3D _focus = null!;
 	private ShaderMaterial _skyMat = null!;
 	private ShaderMaterial _floorMat = null!;
-	private MeshInstance3D _knot = null!;
+	private Shader _chromeShader = null!;
+	private readonly List<ShaderMaterial> _chromeMats = new();
+	private readonly List<(StandardMaterial3D Mat, float Alpha)> _flareMats = new();
+	private readonly List<StandardMaterial3D> _accentStdMats = new();
+	private MeshInstance3D? _bigRing;
+	private readonly Dictionary<string, (Node3D Group, Action<float, float> Animate)> _signatures = new();
+	private string _activeSignature = "main";
 
 	private readonly List<(MeshInstance3D Node, Vector3 Origin, float Phase, float Speed, float Spin)> _floaters = new();
 	private readonly List<MeshInstance3D> _spinning = new();
@@ -76,6 +83,38 @@ public partial class MenuWorld : Node3D
 		AddChild(_camera);
 		_camera.LookAt(_focus.GlobalPosition);
 
+		// Bloom: bright unshaded pixels (orbs, chrome rims, strips) glow.
+		AddChild(new WorldEnvironment
+		{
+			Environment = new Godot.Environment
+			{
+				GlowEnabled = true,
+				GlowIntensity = 0.85f,
+				GlowBloom = 0.08f,
+			},
+		});
+
+		// Lens-flare sun: layered glow quads high behind-left, tinted per palette.
+		var flareTex = MakeGlowTexture(128);
+		foreach (var (size, alpha) in new[] { (26f, 0.30f), (10f, 0.5f), (3.5f, 0.9f) })
+		{
+			var mat = new StandardMaterial3D
+			{
+				ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+				AlbedoTexture = flareTex,
+				Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+				AlbedoColor = new Color(0.8f, 0.95f, 1f, alpha),
+			};
+			_flareMats.Add((mat, alpha));
+			AddChild(new MeshInstance3D
+			{
+				Mesh = new PlaneMesh { Size = new Vector2(size, size) },
+				Position = new Vector3(-16f, 12f, -55f),
+				RotationDegrees = new Vector3(90, 0, 0),
+				MaterialOverride = mat,
+			});
+		}
+
 		// Painted sky backdrop.
 		_skyMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/menu_starfield.gdshader") };
 		var sky = new MeshInstance3D
@@ -100,7 +139,15 @@ public partial class MenuWorld : Node3D
 		AddChild(floor);
 
 		AddMountains();
-		AddKnot();
+		BuildSignatures(); // loads _chromeShader
+
+		// Giant chrome portal ring framing the whole menu.
+		_bigRing = ChromeMesh(
+			new TorusMesh { InnerRadius = 4.6f, OuterRadius = 5.05f },
+			new Vector3(0, 0.3f, -11f),
+			new Vector3(78, 0, 0));
+		AddChild(_bigRing);
+
 		AddFloaters();
 	}
 
@@ -131,17 +178,147 @@ public partial class MenuWorld : Node3D
 		}
 	}
 
-	private void AddKnot()
+	public void SetSignature(string key)
 	{
-		_knot = new MeshInstance3D
+		if (!_signatures.ContainsKey(key)) return;
+		_activeSignature = key;
+		foreach (var (k, v) in _signatures)
+			v.Group.Visible = k == key;
+	}
+
+	/// <summary>Per-screen signature decor: a chrome shape with a colored gel
+	/// orb at its heart, swapped and animated per screen (reference swaps its
+	/// decor per screen too).</summary>
+	private void BuildSignatures()
+	{
+		_chromeShader = GD.Load<Shader>("res://shaders/menu_chrome.gdshader");
+		var decors = new Node3D { Name = "Decors", Position = new Vector3(3.2f, 0.5f, -3.0f) };
+		AddChild(decors);
+
+		// main: chrome knot with a cyan orb in the hole.
+		var main = new Node3D();
+		var knot = ChromeMesh(TorusKnotMesh.Build(0.9f, 0.22f));
+		main.AddChild(knot);
+		main.AddChild(GelOrb(Vector3.Zero, 0.3f, Main.AccentColor));
+		decors.AddChild(main);
+		_signatures["main"] = (main, (t, dt) =>
 		{
-			Name = "Knot",
-			Mesh = TorusKnotMesh.Build(1.0f, 0.26f),
-			Position = new Vector3(3.7f, 0.7f, -3.4f),
-			Scale = Vector3.One * 1.15f,
-			MaterialOverride = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/menu_chrome.gdshader") },
+			knot.Rotate(Vector3.Up, 0.25f * dt);
+			knot.Rotate(Vector3.Right, 0.10f * dt);
+		});
+
+		// newgame: fanned sprout cones with a green orb at the base.
+		var sprout = new Node3D();
+		foreach (float deg in new[] { -24f, 0f, 24f })
+		{
+			sprout.AddChild(ChromeMesh(
+				new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.15f, Height = 1.5f, RadialSegments = 8 },
+				new Vector3(Mathf.DegToRad(deg) * -0.9f, 0.35f, 0),
+				new Vector3(0, 0, deg)));
+		}
+		sprout.AddChild(GelOrb(new Vector3(0, -0.75f, 0.3f), 0.34f, NewGame.AccentColor));
+		decors.AddChild(sprout);
+		_signatures["newgame"] = (sprout, (t, dt) =>
+			sprout.Rotation = new Vector3(0, Mathf.Sin(t * 0.6f) * 0.25f, 0));
+
+		// load: three chrome slot blades with a purple orb hovering in front.
+		var rack = new Node3D();
+		foreach (float x in new[] { -0.55f, 0f, 0.55f })
+			rack.AddChild(ChromeMesh(new BoxMesh { Size = new Vector3(0.14f, 1.7f, 0.5f) }, new Vector3(x, 0, 0)));
+		rack.AddChild(GelOrb(new Vector3(0, 0.35f, 0.75f), 0.36f, Load.AccentColor));
+		decors.AddChild(rack);
+		_signatures["load"] = (rack, (t, dt) =>
+			rack.Rotation = new Vector3(0, Mathf.Sin(t * 0.5f) * 0.3f, 0));
+
+		// settings: chrome gear face-on with an orange orb at the hub.
+		var settings = new Node3D();
+		var gear = new Node3D();
+		gear.AddChild(ChromeMesh(new CylinderMesh { TopRadius = 0.9f, BottomRadius = 0.9f, Height = 0.3f, RadialSegments = 32 }, default, new Vector3(90, 0, 0)));
+		for (int i = 0; i < 8; i++)
+		{
+			float a = i * Mathf.Tau / 8f;
+			gear.AddChild(ChromeMesh(new BoxMesh { Size = new Vector3(0.26f, 0.45f, 0.3f) },
+				new Vector3(Mathf.Sin(a) * 1.02f, Mathf.Cos(a) * 1.02f, 0),
+				new Vector3(0, 0, -Mathf.RadToDeg(a))));
+		}
+		settings.AddChild(gear);
+		settings.AddChild(GelOrb(new Vector3(0, 0, 0.4f), 0.36f, Settings.AccentColor));
+		decors.AddChild(settings);
+		_signatures["settings"] = (settings, (t, dt) => gear.Rotate(Vector3.Forward, 0.7f * dt));
+
+		// credits: gold gel orb wearing a chrome saturn ring.
+		var disc = new Node3D();
+		disc.AddChild(GelOrb(Vector3.Zero, 0.5f, Credits.AccentColor));
+		var ring = ChromeMesh(new TorusMesh { InnerRadius = 0.75f, OuterRadius = 0.92f }, default, new Vector3(70, 0, 10));
+		disc.AddChild(ring);
+		decors.AddChild(disc);
+		_signatures["credits"] = (disc, (t, dt) => ring.Rotate(Vector3.Up, 0.5f * dt));
+
+		// about: faceted chrome gem with a teal orb orbiting it.
+		var gemNode = new Node3D();
+		var gem = new Node3D();
+		gem.AddChild(ChromeMesh(new CylinderMesh { TopRadius = 0f, BottomRadius = 0.7f, Height = 0.8f, RadialSegments = 6 }, new Vector3(0, 0.4f, 0)));
+		gem.AddChild(ChromeMesh(new CylinderMesh { TopRadius = 0.7f, BottomRadius = 0f, Height = 0.8f, RadialSegments = 6 }, new Vector3(0, -0.4f, 0)));
+		gemNode.AddChild(gem);
+		var tealOrb = GelOrb(new Vector3(1.0f, 0.5f, 0.3f), 0.26f, About.AccentColor);
+		gemNode.AddChild(tealOrb);
+		decors.AddChild(gemNode);
+		_signatures["about"] = (gemNode, (t, dt) =>
+		{
+			gem.Rotate(Vector3.Up, 0.6f * dt);
+			tealOrb.Position = new Vector3(
+				Mathf.Sin(t * 0.8f) * 1.0f,
+				0.5f + Mathf.Sin(t * 1.3f) * 0.2f,
+				Mathf.Cos(t * 0.8f) * 0.6f);
+		});
+
+		SetSignature("main");
+	}
+
+	private MeshInstance3D ChromeMesh(Mesh mesh, Vector3 pos = default, Vector3 rotDeg = default)
+	{
+		var mat = new ShaderMaterial { Shader = _chromeShader };
+		_chromeMats.Add(mat);
+		return new MeshInstance3D
+		{
+			Mesh = mesh,
+			Position = pos,
+			RotationDegrees = rotDeg,
+			MaterialOverride = mat,
 		};
-		AddChild(_knot);
+	}
+
+	/// <summary>Bright unshaded sphere + tinted glow plate: the colored heart
+	/// of each signature shape.</summary>
+	private Node3D GelOrb(Vector3 pos, float r, Color tint)
+	{
+		var node = new Node3D { Position = pos };
+		node.AddChild(new MeshInstance3D
+		{
+			Mesh = new SphereMesh { Radius = r, Height = r * 2, RadialSegments = 48 },
+			MaterialOverride = new StandardMaterial3D
+			{
+				ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+				AlbedoColor = new Color(
+					Mathf.Min(tint.R * 1.3f + 0.2f, 1f),
+					Mathf.Min(tint.G * 1.3f + 0.2f, 1f),
+					Mathf.Min(tint.B * 1.3f + 0.2f, 1f), 1f),
+			},
+		});
+		node.AddChild(new MeshInstance3D
+		{
+			Mesh = new PlaneMesh { Size = new Vector2(r * 5f, r * 5f) },
+			Position = new Vector3(0, 0, -0.05f),
+			RotationDegrees = new Vector3(90, 0, 0),
+			MaterialOverride = new StandardMaterial3D
+			{
+				ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+				AlbedoTexture = MakeGlowTexture(),
+				Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+				AlbedoColor = new Color(tint.R, tint.G, tint.B, 0.55f),
+			},
+		});
+		return node;
 	}
 
 	private void AddFloaters()
@@ -170,6 +347,24 @@ public partial class MenuWorld : Node3D
 			Position = new Vector3(0.8f, 2.6f, -5.5f),
 			MaterialOverride = new ShaderMaterial { Shader = iridescent },
 		}, 0.45f, 0.3f);
+
+		// Gel orbs tinted by the live palette accent - color pops among the chrome.
+		Floater(AccentOrb(0.30f, new Vector3(-1.9f, 2.9f, -6f)), 0.5f, 0f);
+		Floater(AccentOrb(0.24f, new Vector3(5.4f, 0.4f, -7f)), 0.6f, 0f);
+		Floater(AccentOrb(0.20f, new Vector3(-5.2f, -1.7f, -4.5f)), 0.7f, 0f);
+	}
+
+	/// <summary>Unshaded accent sphere; its color tracks the palette every frame.</summary>
+	private MeshInstance3D AccentOrb(float r, Vector3 pos)
+	{
+		var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+		_accentStdMats.Add(mat);
+		return new MeshInstance3D
+		{
+			Mesh = new SphereMesh { Radius = r, Height = r * 2, RadialSegments = 32 },
+			Position = pos,
+			MaterialOverride = mat,
+		};
 	}
 
 	private MeshInstance3D ChromeSphere(float x, float y, float z, float r, Shader shader) => new()
@@ -234,6 +429,22 @@ public partial class MenuWorld : Node3D
 		_skyMat.SetShaderParameter("top_color", _current.TopColor);
 		_skyMat.SetShaderParameter("horizon_color", _current.HorizonColor);
 		_floorMat.SetShaderParameter("horizon", _current.HorizonColor);
+		foreach (var mat in _chromeMats)
+			mat.SetShaderParameter("accent_tint", AccentCurrent);
+
+		// Lens flare rides the palette horizon.
+		Color flareTint = _current.HorizonColor.Lerp(Colors.White, 0.5f);
+		foreach (var (mat, alpha) in _flareMats)
+			mat.AlbedoColor = new Color(flareTint, alpha);
+
+		// Gel orbs ride the palette accent.
+		Color a = AccentCurrent;
+		Color orbTint = new(
+			Mathf.Min(a.R * 1.25f + 0.2f, 1f),
+			Mathf.Min(a.G * 1.25f + 0.2f, 1f),
+			Mathf.Min(a.B * 1.25f + 0.2f, 1f));
+		foreach (var mat in _accentStdMats)
+			mat.AlbedoColor = orbTint;
 
 		_punch = Mathf.Lerp(_punch, _punchTarget, 1f - Mathf.Exp(-8f * dt));
 		_camBase.Z = 8f - 1.7f * _punch;
@@ -272,8 +483,14 @@ public partial class MenuWorld : Node3D
 		foreach (var node in _spinning)
 			node.Rotate(Vector3.Up, 0.5f * dt);
 
-		_knot.Rotate(Vector3.Up, 0.25f * dt);
-		_knot.Rotate(Vector3.Right, 0.10f * dt);
+		if (_signatures.TryGetValue(_activeSignature, out var sig))
+			sig.Animate(t, dt);
+
+		if (_bigRing != null)
+		{
+			_bigRing.Rotate(Vector3.Forward, 0.05f * dt);
+			_bigRing.GlobalPosition = new Vector3(0, 0.3f + Mathf.Sin(t * 0.4f) * 0.15f, -11f);
+		}
 	}
 
 	private static MenuPalette LerpPalette(MenuPalette a, MenuPalette b, float f) => new(
