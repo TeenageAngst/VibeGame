@@ -16,7 +16,7 @@ varying vec3 v_view_w;
 void vertex() {
 	v_normal_w = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec4 wp = MODEL_MATRIX * vec4(VERTEX, 1.0);
-	v_view_w = wp.xyz - CAMERA_POSITION;
+	v_view_w = wp.xyz - INV_VIEW_MATRIX[3].xyz;
 }
 
 void fragment() {
@@ -27,6 +27,6 @@ void fragment() {
 	float t = fract(TIME * hue_speed + f * 0.8 + v_normal_w.y * 0.15);
 	vec3 iri = t < 0.5 ? mix(col_a, col_b, t * 2.0) : mix(col_b, col_c, (t - 0.5) * 2.0);
 
-	ALBEDO = iri * (0.35 + 1.4 * f);
+	ALBEDO = iri * (0.35 + 1.0 * f);
 	ALPHA = base_alpha + (1.0 - base_alpha) * f;
 }

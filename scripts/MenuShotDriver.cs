@@ -1,0 +1,127 @@
+using System.Threading.Tasks;
+using Godot;
+
+/// <summary>DEBUG-ONLY verification harness. Boots MenuDemo windowed at
+/// 1920x1080, replays a fixed input script, and saves one PNG per state to
+/// playtest/menu-shots/godot/ so changes can be visually verified without a
+/// human at the keyboard. Not referenced by any game scene.</summary>
+public partial class MenuShotDriver : Node3D
+{
+	private static readonly string OutDir = @"D:\VibeGame\playtest\menu-shots\godot";
+
+	public override async void _Ready()
+	{
+		System.IO.Directory.CreateDirectory(OutDir);
+		var demo = GD.Load<PackedScene>("res://scenes/menu/MenuDemo.tscn").Instantiate();
+		AddChild(demo);
+
+		await Settle(2.5f); // title/banner/footer bakes + boot screen
+		await Shoot("01-boot");
+
+		Press(Key.Enter); // boot gate -> loading bar
+		await Shoot("02-loading", 0.35f);
+		await Settle(2.8f); // load fill + transition + main bars bake
+		await Shoot("03-main");
+
+		// Flicker probe: three frames 120ms apart while the camera sways.
+		for (int f = 0; f < 3; f++)
+		{
+			await Settle(0.12f);
+			await Shoot($"flicker{f}");
+		}
+
+		Press(Key.Down);
+		await Settle(0.5f);
+		await Shoot("04-main-sel2");
+
+		Press(Key.Up); // selection back to index 0 so Enter = NEW GAME
+		await Settle(0.3f);
+		Press(Key.Enter); // NEW GAME
+		await Settle(2.8f);
+		await Shoot("05-newgame");
+		Press(Key.Down);
+		await Settle(0.4f);
+		await Shoot("06-newgame-diff2");
+
+		Press(Key.Escape); // back to main
+		await Settle(2.8f);
+		await Shoot("07-back-main");
+
+		// SETTINGS is the 3rd bar (index 2).
+		Press(Key.Down); Press(Key.Down);
+		await Settle(0.5f);
+		await Shoot("08-main-sel-settings");
+		Press(Key.Enter);
+		await Settle(2.8f);
+		await Shoot("09-settings");
+
+		Press(Key.Enter); // toggle MUSIC row
+		await Settle(0.6f);
+		await Shoot("10-settings-toggled");
+
+		Press(Key.Escape);
+		await Settle(2.8f);
+
+		// LOAD GAME is the 2nd bar (index 1).
+		Press(Key.Down);
+		await Settle(0.4f);
+		Press(Key.Enter);
+		await Settle(2.8f);
+		await Shoot("11-load");
+
+		Press(Key.Enter); // SLOT 1 -> toast
+		await Settle(0.5f);
+		await Shoot("12-load-toast");
+
+		Press(Key.Escape);
+		await Settle(2.8f);
+
+		// CREDITS is the 4th bar (index 3).
+		Press(Key.Down); Press(Key.Down); Press(Key.Down);
+		await Settle(0.4f);
+		Press(Key.Enter);
+		await Settle(1.5f);
+		await Shoot("13-credits");
+		await Settle(3.0f); // let the scroll run
+		await Shoot("14-credits-scrolled");
+
+		Press(Key.Escape);
+		await Settle(2.8f);
+
+		// ABOUT is the 5th bar (index 4).
+		Press(Key.Down); Press(Key.Down); Press(Key.Down); Press(Key.Down);
+		await Settle(0.4f);
+		Press(Key.Enter);
+		await Settle(2.8f);
+		await Shoot("15-about");
+
+		GD.Print("[MenuShotDriver] done");
+		if (GetNodeOrNull<MenuDemo>("MenuDemo") is MenuDemo demoNode)
+			demoNode.GetNodeOrNull<MenuAudio>("Audio")?.ExportWavs(@"D:\VibeGame\playtest\menu-shots\audio");
+		GetTree().Quit();
+	}
+
+	private async Task Settle(float seconds) =>
+		await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
+
+	private async Task Frames(int n)
+	{
+		for (int i = 0; i < n; i++)
+			await ToSignal(Engine.GetMainLoop(), SceneTree.SignalName.ProcessFrame);
+	}
+
+	private async Task Shoot(string name, float settle = 0f)
+	{
+		if (settle > 0f) await ToSignal(GetTree().CreateTimer(settle), SceneTreeTimer.SignalName.Timeout);
+		await Frames(2);
+		var img = GetViewport().GetTexture().GetImage();
+		img.SavePng($"{OutDir}/{name}.png");
+		GD.Print($"[MenuShotDriver] captured {name}");
+	}
+
+	private static void Press(Key keycode)
+	{
+		Input.ParseInputEvent(new InputEventKey { Keycode = keycode, Pressed = true });
+		Input.ParseInputEvent(new InputEventKey { Keycode = keycode, Pressed = false });
+	}
+}

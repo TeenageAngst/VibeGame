@@ -26,5 +26,9 @@ void fragment() {
 	float fade = 1.0 - smoothstep(fade_near, fade_far, dist);
 	col = mix(horizon, col, fade);
 
+	// Slow specular sheen sweeping across the tiles.
+	float sheen = smoothstep(0.92, 1.0, sin(v_world.z * 0.06 - TIME * 0.4)) * 0.10;
+	col += vec3(0.7, 0.9, 1.0) * sheen * fade;
+
 	ALBEDO = col;
 }

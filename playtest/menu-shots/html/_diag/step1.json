@@ -1,0 +1,27 @@
+{
+ "step": 1,
+ "log": [
+  "iframe loaded 1250x625"
+ ],
+ "viewport": "1250x625",
+ "dpr": 1,
+ "crt": {
+  "display": "block",
+  "visibility": "visible",
+  "opacity": "0.85",
+  "stateCrt": null
+ },
+ "errDisplay": "none",
+ "errText": "",
+ "screen": "NO STATE",
+ "started": null,
+ "bars": "n/a",
+ "musicStyle": null,
+ "hoverOrb": null,
+ "frames": {
+  "count": 365,
+  "first": 2300.2999999523163,
+  "last": 4300.299999952316,
+  "now": 4699.699999928474
+ }
+}

@@ -1,0 +1,28 @@
+{
+ "step": 2,
+ "log": [
+  "iframe loaded 1250x625",
+  "key Enter ERROR Cannot read properties of undefined (reading 'screen')"
+ ],
+ "viewport": "1250x625",
+ "dpr": 1,
+ "crt": {
+  "display": "block",
+  "visibility": "visible",
+  "opacity": "0.85",
+  "stateCrt": null
+ },
+ "errDisplay": "none",
+ "errText": "",
+ "screen": "NO STATE",
+ "started": null,
+ "bars": "n/a",
+ "musicStyle": null,
+ "hoverOrb": null,
+ "frames": {
+  "count": 398,
+  "first": 2206.100000023842,
+  "last": 5180.100000023842,
+  "now": 5205.100000023842
+ }
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>driver2</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000}
+  iframe{display:block;width:100vw;height:100vh;border:0}
+</style>
+</head>
+<body>
+<iframe id="f" src="http://127.0.0.1:8765/.superpowers/y2k-menu-demo.html"></iframe>
+<script>
+// Follow-up capture driver: NEW GAME difficulty screen shots.
+// Usage: _driver2.html?step=1|2
+//   step=1 -> newgame.png       : boot -> Enter (PRESS START) -> Enter (NEW GAME bar 1)
+//   step=2 -> newgame-diff.png  : same prefix, then ArrowDown + Enter (NORMAL)
+// Timeline offsets are virtual ms from navigation; iframe load adds ~300ms (handled below).
+var STEP = parseInt(new URLSearchParams(location.search).get('step') || '1', 10);
+
+var f = document.getElementById('f');
+var iw = null;
+
+function key(k){
+  try {
+    iw.dispatchEvent(new iw.KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}));
+  } catch(e){}
+}
+
+var TIMELINE = [
+  {t: 800,  fn: function(){ key('Enter'); }},      // PRESS START (boot -> main menu)
+  {t: 2300, fn: function(){ key('Enter'); }},      // sel=bar1 NEW GAME -> difficulty screen
+  {t: 4100, fn: function(){ key('ArrowDown'); }},  // step2 only: move to NORMAL
+  {t: 4400, fn: function(){ key('Enter'); }}       // step2 only: select NORMAL (toast)
+];
+var CUTOFFS = {1: 2300, 2: 4400};
+var BUDGETS = {1: 4600, 2: 5800}; // screenshot budgets (virtual ms)
+
+f.addEventListener('load', function(){
+  iw = f.contentWindow;
+  // Settle CSS transitions instantly (virtual-time shots can freeze mid-transition).
+  f.contentDocument.head.insertAdjacentHTML('beforeend', '<style id="parify">*{transition:none!important}</style>');
+  setTimeout(function(){
+    var cutoff = CUTOFFS[STEP];
+    TIMELINE.forEach(function(ev){ if (ev.t <= cutoff) setTimeout(ev.fn, ev.t); });
+  }, 300); // iframe-load latency offset, same as previous driver
+});
+</script>
+</body>
+</html>
