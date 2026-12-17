@@ -3,11 +3,11 @@ using System.Threading.Tasks;
 using Godot;
 
 /// <summary>
-/// PROTOTYPE // DEMO - standalone Y2K menu vibe test. Click through three
-/// states (option rows / committed-art grid / camera showcase) with mouse or
-/// keyboard to test animations, shapes, and vibe. Nothing here is wired into
-/// the game; the reusable pieces (MenuWorld, MenuTiles3D, MenuBaker) carry
-/// forward into the real build and this scaffold gets thrown away.
+/// PROTOTYPE // DEMO - standalone Y2K menu vibe test in the reference demo's
+/// style: chrome bars on a Bryce checkerboard world, per-screen palette
+/// crossfades, chrome title + PRESS START banner, CRT scanlines, and a flash
+/// on state change. Nothing here is wired into the game; the reusable pieces
+/// (MenuWorld, MenuTiles3D, MenuBaker, TorusKnotMesh) carry forward.
 /// </summary>
 public partial class MenuDemo : Node3D
 {
@@ -16,16 +16,19 @@ public partial class MenuDemo : Node3D
 	private MenuWorld _world = null!;
 	private MenuTiles3D _tiles = null!;
 	private MenuBaker _baker = null!;
-	private Label _title = null!;
+	private readonly System.Collections.Generic.List<Tile3D> _footer = new();
+	private MeshInstance3D _banner = null!;
+	private ColorRect _flash = null!;
+	private Label _stateLabel = null!;
 	private DemoState _state = DemoState.Menu;
 	private bool _busy;
 
 	// Load Game is deliberately disabled - shows the dimmed non-selectable state.
-	private static readonly (string Label, bool Disabled, string? Icon)[] MenuRows =
+	private static readonly (string Label, bool Disabled, string Sub)[] MenuRows =
 	{
-		("New Game", false, null),
-		("Load Game", true, null),
-		("Exit", false, null),
+		("New Game", false, "start a fresh save"),
+		("Load Game", true, "memory card · slot 1"),
+		("Exit", false, "see you soon"),
 	};
 
 	private static readonly (string Label, string Icon)[] GridItems =
@@ -44,6 +47,8 @@ public partial class MenuDemo : Node3D
 		("Scifi",       "res://art/terrain/views/ground-farm-scifi.png"),
 	};
 
+	private Tile3D? _footerHover;
+
 	public override async void _Ready()
 	{
 		try
@@ -58,6 +63,8 @@ public partial class MenuDemo : Node3D
 			AddChild(_baker);
 
 			BuildHud();
+			await BuildTitleAndBanner();
+			await BuildFooterPad();
 			await GotoState(DemoState.Menu);
 		}
 		catch (Exception e)
@@ -66,44 +73,144 @@ public partial class MenuDemo : Node3D
 		}
 	}
 
+	private async Task BuildTitleAndBanner()
+	{
+		var titleTex = await _baker.BakeAsync("VIBEGAME", FaceStyle.ChromeTitle, "Y2K MENU SYSTEM · DEMO DISC");
+		var titleMat = new StandardMaterial3D
+		{
+			ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+			AlbedoTexture = titleTex,
+			Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+			CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+		};
+		var title = new MeshInstance3D
+		{
+			Name = "Title",
+			Mesh = new PlaneMesh { Size = new Vector2(5.2f, 1.62f) },
+			Position = new Vector3(-2.4f, 2.5f, -2.0f),
+			RotationDegrees = new Vector3(90, 0, 0),
+			MaterialOverride = titleMat,
+		};
+		AddChild(title);
+
+		var bannerTex = await _baker.BakeAsync("PRESS START", FaceStyle.ChromeBanner);
+		_banner = new MeshInstance3D
+		{
+			Name = "Banner",
+			Mesh = new PlaneMesh { Size = new Vector2(3.0f, 0.75f) },
+			Position = new Vector3(0.75f, -1.5f, -1.1f),
+			RotationDegrees = new Vector3(90, 0, 0),
+			MaterialOverride = new StandardMaterial3D
+			{
+				ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+				AlbedoTexture = bannerTex,
+			},
+		};
+		AddChild(_banner);
+	}
+
+	private async Task BuildFooterPad()
+	{
+		var labels = new[] { "PREV", "NEXT", "SELECT", "BACK", "DnB" };
+		Action[] actions =
+		{
+			() => _tiles.MoveVertical(-1),
+			() => _tiles.MoveVertical(1),
+			() => ActivateSelected(),
+			() => { if (_state != DemoState.Menu) _ = GotoState(DemoState.Menu); },
+			() => GD.Print("[MenuDemo] DnB track pending - ComfyUI back burner"),
+		};
+		for (int i = 0; i < labels.Length; i++)
+		{
+			var face = await _baker.BakeAsync(labels[i], FaceStyle.BarLabel);
+			var tile = new Tile3D();
+			tile.Build(labels[i], face, null, bar: true, faceSize: new Vector2(1.05f, 0.36f));
+			tile.Position = new Vector3(-2.4f + i * 1.2f, -2.55f, -1.5f);
+			tile.SetBase(tile.Position);
+			AddChild(tile);
+			_footer.Add(tile);
+			tile.ClickAction = actions[i];
+		}
+	}
+
 	private void BuildHud()
 	{
 		var hud = new CanvasLayer { Name = "Hud", Layer = 10 };
 		AddChild(hud);
+		var cyan = new Color(0.55f, 0.85f, 0.95f);
 
-		var titleStrip = new Control
+		var topLeft = new Label
 		{
-			Name = "TitleStrip",
-			Size = new Vector2(1280, 60),
-			Position = new Vector2(0, 16),
+			Text = "● MEMORY CARD · 8 MB",
+			Position = new Vector2(16, 14),
 			MouseFilter = Control.MouseFilterEnum.Ignore,
 		};
-		hud.AddChild(titleStrip);
-		var titleCenter = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-		titleCenter.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-		titleStrip.AddChild(titleCenter);
-		_title = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };
-		_title.AddThemeFontSizeOverride("font_size", 34);
-		_title.AddThemeColorOverride("font_color", new Color(0.85f, 0.87f, 0.92f));
-		titleCenter.AddChild(_title);
+		topLeft.AddThemeFontSizeOverride("font_size", 20);
+		topLeft.AddThemeColorOverride("font_color", cyan);
+		hud.AddChild(topLeft);
 
-		var hint = new Label
+		_stateLabel = new Label
 		{
-			Name = "Hint",
-			Size = new Vector2(900, 40),
-			Position = new Vector2(16, 676),
+			Position = new Vector2(940, 14),
+			Size = new Vector2(324, 30),
 			MouseFilter = Control.MouseFilterEnum.Ignore,
-			Text = "[1] rows   [2] art grid   [3] showcase   |   click tile or arrows + Enter   |   Esc = rows",
 		};
-		hint.AddThemeFontSizeOverride("font_size", 20);
-		hint.AddThemeColorOverride("font_color", new Color(0.6f, 0.66f, 0.72f));
-		hud.AddChild(hint);
+		_stateLabel.AddThemeFontSizeOverride("font_size", 20);
+		_stateLabel.AddThemeColorOverride("font_color", cyan);
+		hud.AddChild(_stateLabel);
 
-		UpdateTitle();
+		var line1 = new Label
+		{
+			Text = "SOUND ON · HEADPHONES RECOMMENDED",
+			Position = new Vector2(390, 636),
+			MouseFilter = Control.MouseFilterEnum.Ignore,
+		};
+		line1.AddThemeFontSizeOverride("font_size", 18);
+		line1.AddThemeColorOverride("font_color", cyan);
+		hud.AddChild(line1);
+
+		var line2 = new Label
+		{
+			Text = "CLICK THE CHROME BARS · ARROW KEYS + ENTER WORK TOO",
+			Position = new Vector2(340, 664),
+			MouseFilter = Control.MouseFilterEnum.Ignore,
+		};
+		line2.AddThemeFontSizeOverride("font_size", 18);
+		line2.AddThemeColorOverride("font_color", cyan);
+		hud.AddChild(line2);
+
+		// CRT scanline overlay.
+		var crt = new CanvasLayer { Name = "Crt", Layer = 30 };
+		AddChild(crt);
+		var scanRect = new ColorRect
+		{
+			Size = new Vector2(1280, 720),
+			MouseFilter = Control.MouseFilterEnum.Ignore,
+			Color = Colors.White,
+		};
+		scanRect.Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/menu_scanlines.gdshader") };
+		crt.AddChild(scanRect);
+
+		// Screen-change flash.
+		var flashLayer = new CanvasLayer { Name = "Flash", Layer = 31 };
+		AddChild(flashLayer);
+		_flash = new ColorRect
+		{
+			Size = new Vector2(1280, 720),
+			MouseFilter = Control.MouseFilterEnum.Ignore,
+			Color = new Color(0.85f, 0.95f, 1f),
+			Modulate = new Color(1f, 1f, 1f, 0f),
+		};
+		flashLayer.AddChild(_flash);
 	}
 
-	private void UpdateTitle() =>
-		_title.Text = $"Y2K MENU PROTOTYPE  -  {_state}";
+	private static MenuPalette PaletteFor(DemoState state) => state switch
+	{
+		DemoState.Menu => MenuWorld.Main,
+		DemoState.Grid => MenuWorld.NewGame,
+		DemoState.Showcase => MenuWorld.Settings,
+		_ => MenuWorld.Main,
+	};
 
 	private async Task GotoState(DemoState next)
 	{
@@ -112,7 +219,9 @@ public partial class MenuDemo : Node3D
 		try
 		{
 			_state = next;
-			UpdateTitle();
+			UpdateStateLabel();
+			_world.SetPalette(PaletteFor(next));
+			Flash();
 			_world.PunchOut();
 			_world.ShowcaseActive = false;
 			_tiles.Clear();
@@ -143,9 +252,35 @@ public partial class MenuDemo : Node3D
 		}
 	}
 
+	private void UpdateStateLabel() =>
+		_stateLabel.Text = _state switch
+		{
+			DemoState.Menu => "MAIN MENU · 60HZ",
+			DemoState.Grid => "ART GRID · 60HZ",
+			DemoState.Showcase => "SHOWCASE · 60HZ",
+			_ => "MAIN MENU · 60HZ",
+		};
+
+	private void Flash()
+	{
+		_flash.Modulate = new Color(1f, 1f, 1f, 0.5f);
+		var tw = CreateTween();
+		tw.TweenProperty(_flash, "modulate", new Color(1f, 1f, 1f, 0f), 0.3f);
+	}
+
+	public override void _Process(double delta)
+	{
+		// PRESS START pulse + accent push.
+		float t = (float)Time.GetTicksMsec() / 1000f;
+		if (_banner != null)
+			_banner.Scale = Vector3.One * (1f + Mathf.Sin(t * 2.4f) * 0.03f);
+		_tiles.SetAccent(_world.AccentCurrent);
+		foreach (var tile in _footer)
+			tile.Accent = _world.AccentCurrent;
+	}
+
 	public override void _UnhandledInput(InputEvent @event)
 	{
-		// State jump keys work everywhere.
 		if (@event is InputEventKey k && k.Pressed && !k.Echo)
 		{
 			switch (k.Keycode)
@@ -158,7 +293,6 @@ public partial class MenuDemo : Node3D
 					return;
 			}
 
-			// Showcase: any confirming key returns to the rows.
 			if (_state == DemoState.Showcase && (k.Keycode == Key.Enter || k.Keycode == Key.E || k.Keycode == Key.Space))
 			{
 				_ = GotoState(DemoState.Menu);
@@ -180,7 +314,6 @@ public partial class MenuDemo : Node3D
 
 		if (_state == DemoState.Showcase)
 		{
-			// Showcase: any click returns to the rows.
 			if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
 				_ = GotoState(DemoState.Menu);
 			return;
@@ -189,7 +322,16 @@ public partial class MenuDemo : Node3D
 		if (@event is InputEventMouseMotion motion)
 		{
 			var tile = RaycastTile(motion.Position);
-			if (tile != null && !tile.Disabled)
+			if (tile != null && !tile.Disabled && _footer.Contains(tile))
+			{
+				if (_footerHover != tile)
+				{
+					_footerHover?.SetFocused(false);
+					tile.SetFocused(true);
+					_footerHover = tile;
+				}
+			}
+			else if (tile != null && !tile.Disabled)
 			{
 				int idx = _tiles.IndexOf(tile);
 				if (idx >= 0) _tiles.SetSelected(idx);
@@ -199,6 +341,13 @@ public partial class MenuDemo : Node3D
 		{
 			var tile = RaycastTile(click.Position);
 			if (tile == null) return;
+
+			if (_footer.Contains(tile))
+			{
+				tile.Bounce();
+				tile.ClickAction?.Invoke();
+				return;
+			}
 			if (tile.Disabled)
 			{
 				tile.FlashDisabled();
@@ -217,7 +366,6 @@ public partial class MenuDemo : Node3D
 		tile.Bounce();
 		if (_state == DemoState.Menu)
 			_ = GotoState(DemoState.Grid);
-		// Grid-state clicks just bounce - the demo has no deeper flow.
 	}
 
 	private Tile3D? RaycastTile(Vector2 mousePos)

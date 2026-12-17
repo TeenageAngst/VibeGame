@@ -1,13 +1,14 @@
-// Y2K menu backdrop: deep navy vertical gradient with twinkling sparkle points.
-// Applied to a large plane behind everything; unshaded, no lights needed.
+// Painted Bryce sky: vertical gradient with a bright horizon band, adapted
+// from the reference demo's dome shader (mix(horizon, top, pow(h, 0.75)) +
+// horizon band term), plus sparkle stars in the upper sky only.
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 
-uniform vec3 deep_navy : source_color = vec3(0.01, 0.02, 0.07);
-uniform vec3 mid_navy : source_color = vec3(0.06, 0.08, 0.24);
+uniform vec3 top_color : source_color = vec3(0.024, 0.086, 0.29);    // 0x06164a
+uniform vec3 horizon_color : source_color = vec3(0.122, 0.714, 1.0); // 0x1fb6ff
+uniform float band_strength = 0.35;
 uniform float sparkle_speed = 0.5;
-uniform float sparkle_threshold = 0.982;
-uniform float cell_scale = 0.9;
+uniform float sparkle_threshold = 0.986;
 
 varying vec3 v_world;
 
@@ -22,18 +23,25 @@ float hash21(vec2 p) {
 }
 
 void fragment() {
+	// h: 0 at the plane bottom (horizon line), 1 at the top.
 	float h = clamp((v_world.y + 70.0) / 140.0, 0.0, 1.0);
-	vec3 col = mix(deep_navy, mid_navy, h * h);
+	vec3 col = mix(horizon_color, top_color, pow(h, 0.75));
 
-	vec2 gp = v_world.xy * cell_scale;
-	vec2 cell = floor(gp);
-	float r = hash21(cell);
-	if (r > sparkle_threshold) {
-		vec2 f = fract(gp) - 0.5;
-		float d = 1.0 - smoothstep(0.02, 0.10, length(f));
-		float twinkle = 0.55 + 0.45 * sin(TIME * sparkle_speed * 6.28318 + r * 91.7);
-		vec3 tint = mix(vec3(0.75, 0.85, 1.0), vec3(0.9, 1.0, 0.95), fract(r * 17.0));
-		col += tint * d * twinkle;
+	// Bright band hugging the horizon.
+	float band = smoothstep(0.06, 0.0, h) * band_strength;
+	col += vec3(0.7, 0.95, 1.0) * band;
+
+	// Sparkle stars, fading in above the horizon glow.
+	if (h > 0.45) {
+		vec2 gp = v_world.xy * 0.9;
+		vec2 cell = floor(gp);
+		float r = hash21(cell);
+		if (r > sparkle_threshold) {
+			vec2 f = fract(gp) - 0.5;
+			float d = 1.0 - smoothstep(0.02, 0.10, length(f));
+			float twinkle = 0.55 + 0.45 * sin(TIME * sparkle_speed * 6.28318 + r * 91.7);
+			col += vec3(0.81, 0.92, 1.0) * d * twinkle * (h - 0.45) * 2.0;
+		}
 	}
 
 	ALBEDO = col;

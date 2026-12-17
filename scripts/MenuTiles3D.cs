@@ -1,46 +1,100 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Godot;
 
 /// <summary>
-/// One menu tile: chrome backing plate, baked label face, optional art icon
-/// overlaid on the left. A StaticBody3D so the demo's mouse raycast can hit
-/// it. Focus = child scale pop + brightened face; the root scale is reserved
-/// for the build-in cascade and click bounce so the tweens never fight.
+/// One menu element. Bar style (the reference's chrome bars): chrome backing
+/// plate, sphere end caps, accent under-strip, radial glow plate, and a
+/// selection motion lerped per-frame (slide +x/+z, scale 1.055, glow pulse,
+/// idle bob). Grid style keeps the navy face + icon. Root scale/position are
+/// driven from _Process so click bounce and selection never fight tweens.
 /// </summary>
 public partial class Tile3D : StaticBody3D
 {
-	private MeshInstance3D _backing = null!;
+	private static ImageTexture? _glowTex;
+
 	private MeshInstance3D _face = null!;
 	private MeshInstance3D? _icon;
 	private StandardMaterial3D _faceMat = null!;
-	private bool _focused;
+	private StandardMaterial3D? _glowMat;
+	private StandardMaterial3D? _stripMat;
+	private Vector3 _basePos;
+	private float _focusAmt;
+	private float _bounce;
+	private float _flash;
+	private float _phase;
+	private bool _bar;
 
 	public string LabelText { get; private set; } = "";
 	public bool Disabled { get; set; }
 	public bool Focused => _focused;
+	private bool _focused;
 
-	public void Build(string label, Texture2D faceTex, Texture2D? iconTex)
+	/// <summary>Current palette accent, pushed each frame by the manager.</summary>
+	public Color Accent { get; set; } = new(0f, 0.898f, 1f);
+
+	/// <summary>Optional click behavior (footer pad buttons set this).</summary>
+	public Action? ClickAction { get; set; }
+
+	public void Build(string label, Texture2D faceTex, Texture2D? iconTex, bool bar = false, Vector2 faceSize = default)
 	{
 		LabelText = label;
+		_bar = bar;
+		_phase = GD.Randf() * 6.28f;
+		if (faceSize == default)
+			faceSize = bar ? new Vector2(2.7f, 0.62f) : new Vector2(1.6f, 0.8f);
 
-		_backing = MakeQuad(1.74f, 0.94f, new Vector3(0, 0, -0.03f),
-			new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/menu_chrome.gdshader") }, null);
-		AddChild(_backing);
+		var chrome = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/menu_chrome.gdshader") };
+
+		if (bar)
+		{
+			AddChild(MakeQuad(faceSize.X + 0.14f, faceSize.Y + 0.14f, new Vector3(0, 0, -0.05f), chrome, null));
+
+			// Chrome sphere end caps.
+			foreach (float sx in new[] { -1f, 1f })
+			{
+				AddChild(new MeshInstance3D
+				{
+					Mesh = new SphereMesh { Radius = faceSize.Y * 0.28f, Height = faceSize.Y * 0.56f, RadialSegments = 32 },
+					Position = new Vector3(sx * (faceSize.X / 2f + 0.05f), 0, 0),
+					MaterialOverride = chrome,
+				});
+			}
+
+			_glowTex ??= MenuWorld.MakeGlowTexture();
+			_glowMat = new StandardMaterial3D
+			{
+				ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+				AlbedoTexture = _glowTex,
+				Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+				AlbedoColor = new Color(Accent.R, Accent.G, Accent.B, 0f),
+			};
+			AddChild(MakeQuad(faceSize.X + 0.6f, faceSize.Y + 0.6f, new Vector3(0, 0, -0.10f), null, _glowMat));
+
+			_stripMat = new StandardMaterial3D
+			{
+				ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+				AlbedoColor = Accent,
+			};
+			AddChild(MakeQuad(faceSize.X * 0.9f, 0.07f, new Vector3(0, -faceSize.Y / 2f - 0.10f, 0.02f), null, _stripMat));
+
+			RotationDegrees = new Vector3(-8, 0, 0);
+		}
 
 		_faceMat = new StandardMaterial3D
 		{
 			ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
 			AlbedoTexture = faceTex,
 		};
-		_face = MakeQuad(1.6f, 0.8f, Vector3.Zero, null, _faceMat);
+		_face = MakeQuad(faceSize.X, faceSize.Y, Vector3.Zero, null, _faceMat);
 		AddChild(_face);
 
 		if (iconTex != null)
 		{
 			float aspect = iconTex.GetWidth() / (float)iconTex.GetHeight();
-			float iconH = 0.56f;
-			float iconW = Mathf.Min(iconH * aspect, 0.66f);
+			float iconH = faceSize.Y * 0.7f;
+			float iconW = Mathf.Min(iconH * aspect, faceSize.X * 0.4f);
 			var iconMat = new StandardMaterial3D
 			{
 				ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -49,53 +103,62 @@ public partial class Tile3D : StaticBody3D
 				AlphaScissorThreshold = 0.5f,
 				CullMode = BaseMaterial3D.CullModeEnum.Disabled,
 			};
-			_icon = MakeQuad(iconW, iconH, new Vector3(-0.5f, 0, 0.02f), null, iconMat);
+			_icon = MakeQuad(iconW, iconH, new Vector3(-faceSize.X / 2f + iconW / 2f + 0.12f, 0, 0.02f), null, iconMat);
 			AddChild(_icon);
 		}
 
-		var col = new CollisionShape3D
+		AddChild(new CollisionShape3D
 		{
-			Shape = new BoxShape3D { Size = new Vector3(1.6f, 0.8f, 0.25f) },
-		};
-		AddChild(col);
+			Shape = new BoxShape3D { Size = new Vector3(faceSize.X, faceSize.Y, 0.25f) },
+		});
 	}
+
+	public void SetBase(Vector3 position) => _basePos = position;
 
 	public void SetFocused(bool on)
 	{
-		if (_focused == on) return;
+		if (Disabled && on) return;
 		_focused = on;
-
-		// Glow via albedo color boost (multiplies the face texture; works
-		// under unshaded shading).
-		_faceMat.AlbedoColor = on ? new Color(1.35f, 1.55f, 1.8f) : Colors.White;
-
-		float childScale = on ? 1.12f : 1f;
-		var tw = CreateTween();
-		tw.TweenProperty(_face, "scale", Vector3.One * childScale, 0.15f)
-			.SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
-		tw.Parallel().TweenProperty(_backing, "scale", Vector3.One * childScale, 0.15f)
-			.SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
-		if (_icon != null)
-			tw.Parallel().TweenProperty(_icon, "scale", Vector3.One * childScale, 0.15f)
-				.SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
 	}
 
-	/// <summary>Click feedback: a quick root-scale bounce.</summary>
-	public void Bounce()
-	{
-		var tw = CreateTween();
-		tw.TweenProperty(this, "scale", Vector3.One * 1.18f, 0.08f)
-			.SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
-		tw.TweenProperty(this, "scale", Vector3.One, 0.16f)
-			.SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
-	}
+	/// <summary>Click feedback: a decaying scale spike.</summary>
+	public void Bounce() => _bounce = 1f;
 
-	/// <summary>Clicking a disabled tile: brief red flash, no action.</summary>
-	public void FlashDisabled()
+	/// <summary>Disabled click: decaying red tint on the face.</summary>
+	public void FlashDisabled() => _flash = 1f;
+
+	public override void _Process(double delta)
 	{
-		_faceMat.AlbedoColor = new Color(1.6f, 0.7f, 0.7f);
-		var tw = CreateTween();
-		tw.TweenProperty(_faceMat, "albedo_color", Colors.White, 0.3f);
+		float dt = (float)delta;
+		float t = (float)Time.GetTicksMsec() / 1000f;
+
+		_focusAmt = Mathf.Lerp(_focusAmt, _focused ? 1f : 0f, 1f - Mathf.Exp(-10f * dt));
+		_bounce = Mathf.Lerp(_bounce, 0f, 1f - Mathf.Exp(-6f * dt));
+		_flash = Mathf.Lerp(_flash, 0f, 1f - Mathf.Exp(-4f * dt));
+
+		// Reference selection motion: slide +x/+z, scale 1.055, bob when idle.
+		float bob = Mathf.Sin(t * 1.7f + _phase) * 0.045f * (1f - _focusAmt * 0.6f);
+		Position = _basePos + new Vector3(0.38f * _focusAmt, bob, 0.55f * _focusAmt);
+		Scale = Vector3.One * (1f + 0.055f * _focusAmt + 0.15f * _bounce);
+
+		// Face tint: focus brighten, disabled flash red.
+		float bright = 1f + 0.35f * _focusAmt;
+		Color face = new Color(bright, bright, bright, 1f);
+		if (_flash > 0.01f)
+			face = face.Lerp(new Color(1.6f, 0.7f, 0.7f, 1f), _flash);
+		_faceMat.AlbedoColor = face;
+
+		if (_glowMat != null)
+		{
+			float a = _focusAmt * (0.34f + Mathf.Sin(t * 5f) * 0.10f);
+			_glowMat.AlbedoColor = new Color(Accent.R, Accent.G, Accent.B, a);
+		}
+		if (_stripMat != null)
+		{
+			// Emissive under-strip: 0.7 idle to 2.8 selected (reference).
+			float e = 0.7f + 2.1f * _focusAmt;
+			_stripMat.AlbedoColor = new Color(Accent.R * e, Accent.G * e, Accent.B * e, 1f);
+		}
 	}
 
 	private static MeshInstance3D MakeQuad(float w, float h, Vector3 pos, ShaderMaterial? shader, StandardMaterial3D? mat)
@@ -112,9 +175,9 @@ public partial class Tile3D : StaticBody3D
 }
 
 /// <summary>
-/// Builds and navigates tile layouts under a MenuWorld anchor. Rows (single
-/// column, vertical navigation) and grids (N columns, 2D navigation). Build
-/// is async because faces are baked; tiles cascade in with a stagger.
+/// Builds and navigates tile layouts under a MenuWorld anchor: chrome bars
+/// (rows) or navy grid tiles. Faces are baked async; tiles cascade in with
+/// the reference's 0.09s stagger and easeOutBack.
 /// </summary>
 public partial class MenuTiles3D : Node3D
 {
@@ -129,6 +192,11 @@ public partial class MenuTiles3D : Node3D
 
 	public int IndexOf(Tile3D tile) => _tiles.IndexOf(tile);
 
+	public void SetAccent(Color accent)
+	{
+		foreach (var t in _tiles) t.Accent = accent;
+	}
+
 	public void Clear()
 	{
 		foreach (var t in _tiles) t.QueueFree();
@@ -137,15 +205,18 @@ public partial class MenuTiles3D : Node3D
 		_columns = 0;
 	}
 
-	public async Task BuildRowsAsync(MenuBaker baker, (string Label, bool Disabled, string? Icon)[] rows, float spacing = 1.05f)
+	public async Task BuildRowsAsync(MenuBaker baker, (string Label, bool Disabled, string Sub)[] rows, float spacing = 0.85f)
 	{
 		Clear();
 		float startY = (rows.Length - 1) * spacing * 0.5f;
 		for (int i = 0; i < rows.Length; i++)
 		{
-			var tile = await MakeTileAsync(baker, rows[i].Label, rows[i].Icon);
-			tile.Position = new Vector3(0, startY - i * spacing, 0);
+			var face = await baker.BakeAsync(rows[i].Label, FaceStyle.BarLabel, rows[i].Sub);
+			var tile = new Tile3D();
+			tile.Build(rows[i].Label, face, null, bar: true);
 			tile.Disabled = rows[i].Disabled;
+			tile.Position = new Vector3(0, startY - i * spacing, 0);
+			tile.SetBase(tile.Position);
 			AddChild(tile);
 			_tiles.Add(tile);
 			CascadeIn(i);
@@ -162,11 +233,15 @@ public partial class MenuTiles3D : Node3D
 		{
 			int col = i % columns;
 			int row = i / columns;
-			var tile = await MakeTileAsync(baker, items[i].Label, items[i].Icon, iconLeft: true);
+			var face = await baker.BakeAsync(items[i].Label, FaceStyle.NavyLabel, null, iconLeft: true);
+			var icon = GD.Load<Texture2D>(items[i].Icon);
+			var tile = new Tile3D();
+			tile.Build(items[i].Label, face, icon);
 			tile.Position = new Vector3(
 				(col - (columns - 1) * 0.5f) * spacingX,
 				((rowCount - 1) * 0.5f - row) * spacingY,
 				0);
+			tile.SetBase(tile.Position);
 			AddChild(tile);
 			_tiles.Add(tile);
 			CascadeIn(i);
@@ -207,22 +282,13 @@ public partial class MenuTiles3D : Node3D
 		return start;
 	}
 
-	private async Task<Tile3D> MakeTileAsync(MenuBaker baker, string label, string? iconPath, bool iconLeft = false)
-	{
-		var face = await baker.BakeAsync(label, iconLeft);
-		var icon = iconPath != null ? GD.Load<Texture2D>(iconPath) : null;
-		var tile = new Tile3D();
-		tile.Build(label, face, icon);
-		return tile;
-	}
-
 	private void CascadeIn(int index)
 	{
 		var tile = _tiles[index];
 		tile.Scale = Vector3.Zero;
 		var tw = CreateTween();
-		tw.TweenInterval(0.05f * index);
-		tw.TweenProperty(tile, "scale", Vector3.One, 0.28f)
+		tw.TweenInterval(0.09f * index);
+		tw.TweenProperty(tile, "scale", Vector3.One, 0.30f)
 			.SetTrans(Tween.TransitionType.Back)
 			.SetEase(Tween.EaseType.Out);
 	}
