@@ -23,6 +23,7 @@ public partial class Tile3D : StaticBody3D
 	private float _focusAmt;
 	private float _bounce;
 	private float _flash;
+	private float _slideT = 10f;
 	private float _phase;
 	private bool _bar;
 
@@ -127,6 +128,17 @@ public partial class Tile3D : StaticBody3D
 	/// <summary>Disabled click: decaying red tint on the face.</summary>
 	public void FlashDisabled() => _flash = 1f;
 
+	/// <summary>Reference slide-in: bars enter from the left with easeOutBack.</summary>
+	public void BeginSlide(float delay) => _slideT = -delay;
+
+	private static float BackOut(float p)
+	{
+		const float c1 = 1.70158f;
+		const float c3 = c1 + 1f;
+		float q = p - 1f;
+		return 1f + c3 * q * q * q + c1 * q * q;
+	}
+
 	public override void _Process(double delta)
 	{
 		float dt = (float)delta;
@@ -138,7 +150,17 @@ public partial class Tile3D : StaticBody3D
 
 		// Reference selection motion: slide +x/+z, scale 1.055, bob when idle.
 		float bob = Mathf.Sin(t * 1.7f + _phase) * 0.045f * (1f - _focusAmt * 0.6f);
-		Position = _basePos + new Vector3(0.38f * _focusAmt, bob, 0.55f * _focusAmt);
+
+		// Slide-in from the left with easeOutBack overshoot.
+		float slideX = 0f;
+		if (_slideT < 1f)
+		{
+			_slideT += dt;
+			float p = Mathf.Clamp(_slideT / 0.4f, 0f, 1f);
+			slideX = -1.6f * (1f - BackOut(p));
+		}
+
+		Position = _basePos + new Vector3(slideX + 0.38f * _focusAmt, bob, 0.55f * _focusAmt);
 		Scale = Vector3.One * (1f + 0.055f * _focusAmt + 0.15f * _bounce);
 
 		// Face tint: focus brighten, disabled flash red.
@@ -205,7 +227,7 @@ public partial class MenuTiles3D : Node3D
 		_columns = 0;
 	}
 
-	public async Task BuildRowsAsync(MenuBaker baker, (string Label, bool Disabled, string Sub)[] rows, float spacing = 0.85f)
+	public async Task BuildRowsAsync(MenuBaker baker, (string Label, bool Disabled, string Sub, Action Action)[] rows, float spacing = 0.85f)
 	{
 		Clear();
 		float startY = (rows.Length - 1) * spacing * 0.5f;
@@ -215,6 +237,7 @@ public partial class MenuTiles3D : Node3D
 			var tile = new Tile3D();
 			tile.Build(rows[i].Label, face, null, bar: true);
 			tile.Disabled = rows[i].Disabled;
+			tile.ClickAction = rows[i].Action;
 			tile.Position = new Vector3(0, startY - i * spacing, 0);
 			tile.SetBase(tile.Position);
 			AddChild(tile);
@@ -282,14 +305,5 @@ public partial class MenuTiles3D : Node3D
 		return start;
 	}
 
-	private void CascadeIn(int index)
-	{
-		var tile = _tiles[index];
-		tile.Scale = Vector3.Zero;
-		var tw = CreateTween();
-		tw.TweenInterval(0.09f * index);
-		tw.TweenProperty(tile, "scale", Vector3.One, 0.30f)
-			.SetTrans(Tween.TransitionType.Back)
-			.SetEase(Tween.EaseType.Out);
-	}
+	private void CascadeIn(int index) => _tiles[index].BeginSlide(0.09f * index);
 }

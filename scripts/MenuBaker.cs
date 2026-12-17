@@ -116,6 +116,12 @@ public partial class MenuBaker : Node
 				? new Color(0.07f, 0.14f, 0.25f) // dark engraved text on chrome
 				: Colors.White);
 
+		// Italic slant like the reference's chrome type (CanvasItem.Rotation, radians).
+		bool italic = style is FaceStyle.BarLabel or FaceStyle.ChromeTitle or FaceStyle.ChromeBanner;
+		float slant = italic ? Mathf.DegToRad(-9f) : 0f;
+		_label.Rotation = slant;
+		_sub.Rotation = slant;
+
 		_center.OffsetLeft = iconLeft ? 280 : 0;
 
 		// Two frames so the viewport has definitely rendered the new content.

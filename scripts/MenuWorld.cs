@@ -50,6 +50,9 @@ public partial class MenuWorld : Node3D
 	private float _punchTarget;
 	private float _orbit;
 
+	/// <summary>When true the camera drifts with the mouse (settings toggle).</summary>
+	public bool SwayEnabled = true;
+
 	/// <summary>Where tile layouts are parented (world origin, in front of camera).</summary>
 	public Node3D TileAnchor { get; private set; } = null!;
 
@@ -251,8 +254,8 @@ public partial class MenuWorld : Node3D
 		else
 		{
 			target = _camBase + new Vector3(
-				Mathf.Sin(t * 0.31f) * 0.30f + mouse.X * 0.6f,
-				Mathf.Sin(t * 0.23f) * 0.18f - mouse.Y * 0.35f,
+				Mathf.Sin(t * 0.31f) * 0.30f + (SwayEnabled ? mouse.X * 0.6f : 0f),
+				Mathf.Sin(t * 0.23f) * 0.18f - (SwayEnabled ? mouse.Y * 0.35f : 0f),
 				0);
 		}
 
