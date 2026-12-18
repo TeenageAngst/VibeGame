@@ -22,7 +22,10 @@ using Godot;
 /// camera of its gel so the transparent sort distance is unambiguous
 /// frame-to-frame (halo always blends over gel), and BOTH gel and halo
 /// carry DepthDrawMode.Disabled (sort-lock, review focus #2): with the
-/// water OPAQUE, halos over water can never swap blend order.
+/// water OPAQUE, halos over water can never swap blend order. A near-camera
+/// fade (HaloFadeNear/HaloFadeFar) ramps halo alpha to zero as a ring
+/// sweeps within ~3 units of the camera, so the 1.4-unit quad can never
+/// present as a blob in the owner's face; the far-field look is untouched.
 ///
 /// STAIRCASE: 32 quartz slabs (BryceShapes.QuartzMesh(0.35, 0.5)) spiral
 /// up at angle i*0.55, radius 2.2, y = -1.8 + i*0.16, yaw = angle; the
@@ -71,6 +74,17 @@ public partial class BryceOrnaments : Node3D
 	private const float GelAlpha = 0.75f;
 	private const float OrbHueStep = 0.13f;
 	private const float HaloAlpha = 0.55f;
+
+	// Near-camera halo fade (white-card artifact review): the rings sweep to
+	// z +4.6 against a camera at z 7.7-9.4, so an orb can pass within ~3
+	// units and its 1.4-unit halo quad would present as a big soft blob in
+	// the owner's face. Halo alpha ramps to zero inside [HaloFadeNear,
+	// HaloFadeFar] and stays at full HaloAlpha past HaloFadeFar - the
+	// far-field halo look (part of the excess) is untouched. Struct math
+	// only; camera cached once in _Ready.
+	private const float HaloFadeNear = 3.0f;
+	private const float HaloFadeFar = 5.0f;
+	private Camera3D? _cam;
 	private const float StairSpin = 0.05f;    // rad/s around Y
 	private const float BobSpeed = 1.2f;
 	private const float BobAmp = 0.06f;
@@ -165,6 +179,10 @@ public partial class BryceOrnaments : Node3D
 	public override void _Ready()
 	{
 		_glowTex ??= MenuWorld.MakeGlowTexture();
+
+		// Near-camera halo fade reference: the scene camera, cached once
+		// (MenuBryce._cam pattern). Null-safe in Tick.
+		_cam = GetViewport().GetCamera3D();
 
 		// ---- Shared geometry -------------------------------------------------
 		_gelMesh = new SphereMesh { Radius = 0.3f, Height = 0.6f, RadialSegments = 24 };
@@ -354,6 +372,10 @@ public partial class BryceOrnaments : Node3D
 		// the accent hue at full strength, so nothing washes toward pastel
 		// under Filmic (review focus #3).
 		Accent.ToHsv(out float h, out float s, out float v);
+		// Camera position for the near-camera halo fade, read once per frame
+		// (struct property, no alloc). Missing camera = no fade (full alpha).
+		bool fadeHalo = _cam != null;
+		Vector3 camPos = fadeHalo ? _cam!.GlobalPosition : Vector3.Zero;
 		for (int i = 0; i < OrbCount; i++)
 		{
 			float a = _orbPhase[i] + _orbSpeed[i] * t;
@@ -367,7 +389,17 @@ public partial class BryceOrnaments : Node3D
 
 			Color shifted = Color.FromHsv(Mathf.PosMod(h + i * OrbHueStep, 1f), s, v);
 			_gelMats[i].AlbedoColor = new Color(shifted.R, shifted.G, shifted.B, GelAlpha);
-			_haloMats[i].AlbedoColor = new Color(shifted.R, shifted.G, shifted.B, HaloAlpha);
+			// Halo alpha ramps down as the orb sweeps toward the camera
+			// (see HaloFadeNear/Far): the glow vanishes before the quad can
+			// present as a near-camera blob; past HaloFadeFar it is the full
+			// HaloAlpha, so the far-field look never changes.
+			float haloA = HaloAlpha;
+			if (fadeHalo)
+			{
+				float d = _orbRoots[i].Position.DistanceTo(camPos);
+				haloA *= Mathf.Clamp((d - HaloFadeNear) / (HaloFadeFar - HaloFadeNear), 0f, 1f);
+			}
+			_haloMats[i].AlbedoColor = new Color(shifted.R, shifted.G, shifted.B, haloA);
 		}
 
 		// Staircase: group spin about Y + per-slab bob around the stored

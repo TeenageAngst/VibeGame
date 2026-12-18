@@ -50,9 +50,15 @@ public partial class MenuBryce : Node3D
 	// Volume from the placement constants: chrome balls drift x [1.45, 5.65]
 	// y [-1.82, 4.82] z [-3.0, 1.6] (BryceOrnaments BallBase +/- BallDrift/
 	// BobAmp), orb rings sweep +/-4.6, toroidals sit at z=-1, statues flank
-	// at x +/-4.2, water/floor at y=-3.35 - the box below contains every
-	// chrome element plus margin. MaxDistance 140 reaches the r=120 sky
-	// sphere so upward reflections capture the painted sky mesh (fog-exempt,
+	// at x +/-4.2, water/floor at y=-3.35, and the prism field rings to
+	// +/-6.9 (BrycePrisms ring radius + Lissajous drift) - the box below
+	// contains every chrome element plus margin. The box USED to stop at
+	// z +/-4.8 and miss the prism field's outer ring: metal outside a probe
+	// falls back to the dark environment background color, so the
+	// white-card fix's mirror-shaded prisms presented as flat DARK navy
+	// cards (bryce-09-meta mid-right) until the box was sized to the prism
+	// field. MaxDistance 140 reaches the r=120 sky sphere so upward
+	// reflections capture the painted sky mesh (fog-exempt,
 	// menu_starfield.gdshader) instead of the flat background color.
 	// UpdateMode: Always (real-time, the brief's preferred mode) while the
 	// layer is on; SetEnabled flips it to Once + invisible while off so the
@@ -143,12 +149,12 @@ public partial class MenuBryce : Node3D
 			Name = "ChromeProbe",
 			UpdateMode = ReflectionProbe.UpdateModeEnum.Once,
 			Visible = false,
-			Size = new Vector3(12f, 10f, 8f),
+			Size = new Vector3(16f, 12f, 16f),
 			MaxDistance = 140f,
 			BlendDistance = 0f,
 			EnableShadows = false,
 		};
-		_probe.Position = new Vector3(0f, 0.6f, -0.8f);
+		_probe.Position = new Vector3(0f, 0.6f, 0f);
 		AddChild(_probe);
 
 		// Fade wipe: full-screen accent ColorRect on its own CanvasLayer,
