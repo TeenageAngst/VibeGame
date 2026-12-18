@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Godot;
 
@@ -106,8 +107,27 @@ public partial class MenuShotDriver : Node3D
 		GD.Print("[MenuShotDriver] done");
 		if (GetNodeOrNull<MenuDemo>("MenuDemo") is MenuDemo demoNode)
 			demoNode.GetNodeOrNull<MenuAudio>("Audio")?.ExportWavs(@"D:\VibeGame\playtest\menu-shots\audio");
-		GetTree().Quit();
+
+		// Lock-in gate (DDT): every state we claimed to capture must exist and
+		// be a real frame. Godot's process exit code is unreliable here (benign
+		// teardown noise makes it non-zero even on clean runs), so the gate is
+		// the printed VERIFY PASS/FAIL marker.
+		bool ok = true;
+		foreach (var name in _shots)
+		{
+			var path = $"{OutDir}/{name}.png";
+			var fi = new System.IO.FileInfo(path);
+			if (!fi.Exists || fi.Length < 1024)
+			{
+				ok = false;
+				GD.PrintErr($"[MenuShotDriver] VERIFY FAIL: missing or blank {path}");
+			}
+		}
+		GD.Print(ok ? "[MenuShotDriver] VERIFY PASS" : "[MenuShotDriver] VERIFY FAIL");
+		GetTree().Quit(ok ? 0 : 1);
 	}
+
+	private readonly List<string> _shots = new();
 
 	private async Task Settle(float seconds) =>
 		await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
@@ -124,6 +144,7 @@ public partial class MenuShotDriver : Node3D
 		await Frames(2);
 		var img = GetViewport().GetTexture().GetImage();
 		img.SavePng($"{OutDir}/{name}.png");
+		_shots.Add(name);
 		GD.Print($"[MenuShotDriver] captured {name}");
 	}
 
