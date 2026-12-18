@@ -95,7 +95,7 @@ public partial class MenuBryce : Node3D
 		fadeLayer.AddChild(_fade);
 
 		// Toggle: a sibling of the root, never hidden with it (it is the
-		// control, not the content). Anchored to screen (28, 48) - top-left,
+		// control, not the content). Anchored to screen (72, 64) - top-left,
 		// under the MEMORY CARD line - on the z=2.2 plane. The camera is
 		// never still (punch z 9.4<->7.7 per screen change, plus sway and
 		// mouse parallax), so a one-shot unprojection would drift off-screen;
@@ -108,8 +108,17 @@ public partial class MenuBryce : Node3D
 	}
 
 	/// <summary>Screen anchor for the toggle: top-left, under the MEMORY CARD
-	/// line.</summary>
-	private static readonly Vector2 ToggleAnchor = new(28f, 48f);
+	/// line. Was (28, 48); now (72, 64) per final-review finding 3. The
+	/// centered label overflowed the left edge at x=28, so the label is
+	/// left-aligned from the node origin (see BryceToggle) and the anchor
+	/// moved right/down until the crystal itself clears every edge: the
+	/// label sits 0.55 world units below the crystal and its observed
+	/// screen offset (~111 px) puts px/world at ~150-200 on this plane, so
+	/// the 0.22-radius / 0.5-tall crystal spans ~37-50 px half-extent.
+	/// (72, 64) keeps >= ~13 px margin on the top/left for every estimate
+	/// while staying in the owner's corner (MEMORY CARD line is x 16..~185,
+	/// y 14..35) and clear of the first menu bar (top ~y 225).</summary>
+	private static readonly Vector2 ToggleAnchor = new(72f, 64f);
 
 	private void PlaceToggle()
 	{

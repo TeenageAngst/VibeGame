@@ -6,15 +6,20 @@ using Godot;
 /// the 3D world, top-left under the MEMORY CARD line. Self-contained input:
 /// it raycasts its own _UnhandledInput press and only acts when the ray hits
 /// its own collider, so the layer toggle works without MenuDemo knowing it
-/// exists (zero-touch constraint). Click flips Enabled, raises Toggled and
-/// pulses the scale. The label sits below the crystal and reads what the
-/// NEXT click will do: MORE BRYCE while the layer is off, LESS BRYCE while
-/// it is on.
+/// exists (zero-touch constraint). Click flips Enabled, raises Toggled,
+/// pulses the scale and plays the spec'd descending whoa SFX (MenuAudio's
+/// PlayBack glissando), located by a one-shot type-scan since MenuDemo is
+/// zero-touch. The label sits below the crystal, left-aligned from the node
+/// origin so it never clips the left screen edge, and reads what the NEXT
+/// click will do: MORE BRYCE while the layer is off, LESS BRYCE while it is
+/// on.
 /// </summary>
 public partial class BryceToggle : StaticBody3D
 {
 	private Label3D _label = null!;
 	private bool _enabled;
+	private MenuAudio? _audio;      // cached on first click (incl. null)
+	private bool _audioSearched;
 
 	/// <summary>Layer state this toggle reflects. Setting it only updates the
 	/// label; the Toggled event is raised by the click path, never here, so
@@ -52,6 +57,12 @@ public partial class BryceToggle : StaticBody3D
 			Text = "MORE BRYCE",
 			Position = new Vector3(0f, -0.55f, 0f),
 			Modulate = Colors.White,
+			// Left-aligned (was the Center default): centered text at the
+			// top-left anchor overflowed the left screen edge ("S BRYCE" in
+			// captures). Left keeps the text inside the screen from the node
+			// origin rightward; the anchor nudge in MenuBryce keeps the
+			// crystal itself fully on-screen.
+			HorizontalAlignment = Godot.HorizontalAlignment.Left,
 			Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
 			NoDepthTest = true,
 		};
@@ -90,6 +101,35 @@ public partial class BryceToggle : StaticBody3D
 		Enabled = !Enabled;
 		Toggled?.Invoke();
 		Scale = Vector3.One * 1.3f; // click pulse; _Process eases it back
+
+		// Spec'd toggle SFX: the descending whoa glissando, reusing
+		// MenuAudio.PlayBack(). MenuAudio lives under MenuDemo's "Audio"
+		// child and MenuDemo is zero-touch (no direct path from here, and
+		// MenuAudio joins no group), so locate it with a one-shot depth-
+		// first type-scan of the scene tree, cached on first click - the
+		// tree is fully built by the time any click can arrive. Garnish,
+		// not a dependency: if the node is missing the lookup caches null
+		// and the click stays silent instead of crashing.
+		if (!_audioSearched)
+		{
+			_audioSearched = true;
+			_audio = FindMenuAudio(GetTree().Root);
+		}
+		_audio?.PlayBack();
+	}
+
+	/// <summary>Depth-first scan for the MenuAudio node (MenuDemo's "Audio"
+	/// child). Called at most once per toggle instance - the caller caches
+	/// the result, null included.</summary>
+	private static MenuAudio? FindMenuAudio(Node n)
+	{
+		if (n is MenuAudio audio) return audio;
+		foreach (Node child in n.GetChildren())
+		{
+			MenuAudio? found = FindMenuAudio(child);
+			if (found != null) return found;
+		}
+		return null;
 	}
 
 	public override void _Process(double delta)

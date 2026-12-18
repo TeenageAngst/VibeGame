@@ -28,10 +28,12 @@ public partial class MenuShotDriver : Node3D
 
 		// BRYCE toggle (Task 1): synthetic-click the in-world toggle through
 		// the same _UnhandledInput path a real mouse press takes; MenuBryce
-		// must print [MenuBryce] state=on.
+		// must print [MenuBryce] state=on. The flip is asserted (final-review
+		// finding 2a): a dead click FAILS the gate instead of passing silent.
 		var bryce = demo.GetNodeOrNull<MenuBryce>("World/Bryce");
 		if (bryce?.Toggle == null)
 		{
+			_toggleOk = false; // no toggle = no click = nothing verified
 			GD.PrintErr("[MenuShotDriver] BRYCE toggle missing - layer toggle untested");
 		}
 		else
@@ -39,8 +41,13 @@ public partial class MenuShotDriver : Node3D
 			Vector2 brycePos = bryce.Toggle.ScreenPosition();
 			GD.Print($"[MenuShotDriver] bryce toggle screen pos: {brycePos}");
 			Click(brycePos);
+			await Settle(0.6f); // covers the 0.4 s wipe; state flips on click
+			if (!bryce.Enabled)
+			{
+				_toggleOk = false;
+				GD.PrintErr("[MenuShotDriver] VERIFY FAIL: toggle click did not enable the BRYCE layer");
+			}
 		}
-		await Settle(0.6f);
 		await Shoot("bryce-01-main-on");
 
 		// Task 2: the water element itself (toggle on, main screen), plus the
@@ -110,7 +117,32 @@ public partial class MenuShotDriver : Node3D
 			await Settle(0.1f);
 			fpsSum += Engine.GetFramesPerSecond();
 		}
-		GD.Print($"[MenuShotDriver] fps={fpsSum / fpsSamples:F1}");
+		double fpsAvg = fpsSum / fpsSamples;
+		GD.Print($"[MenuShotDriver] fps={fpsAvg:F1}");
+		// Finding 2b: the probe is a gate input, not just a print - the
+		// <55 fps cut rule applies to this exact measurement (BRYCE live).
+		if (fpsAvg < 55)
+		{
+			_fpsOk = false;
+			GD.PrintErr($"[MenuShotDriver] VERIFY FAIL: fps {fpsAvg:F1} < 55 with BRYCE live");
+		}
+
+		// Finding 2c: sub-screen accent capture - the spec's tint-per-screen-
+		// accent headline needs one frame of BRYCE on a non-main screen.
+		// SETTINGS carries the 0xffb02e orange accent (vs main-screen
+		// 0x00e5ff teal) and MenuBryce re-reads MenuWorld's accent every
+		// frame, so this frame is the first visual evidence the layer
+		// re-tints per screen. Navigation mirrors the existing SETTINGS
+		// visit below (index 2 = Down Down + Enter); Escape returns to main
+		// with the selection reset, so the rest of the script is unchanged.
+		// BRYCE is still on here - it is toggled off later in the run.
+		Press(Key.Down); Press(Key.Down);
+		await Settle(0.5f);
+		Press(Key.Enter);
+		await Settle(2.8f);
+		await Shoot("bryce-07-settings-accent");
+		Press(Key.Escape);
+		await Settle(2.8f);
 
 		// GUI routing probe: synthetic click on the DnB pad button (index 4,
 		// bottom center). If [PadDbg] fires, synthetic GUI input reaches the
@@ -145,8 +177,17 @@ public partial class MenuShotDriver : Node3D
 		await Shoot("07-back-main");
 
 		// BRYCE off again: same click path; MenuBryce must print state=off.
-		if (bryce?.Toggle != null) Click(bryce.Toggle.ScreenPosition());
-		await Settle(0.6f);
+		// Asserted like the first click (finding 2a): a dead click FAILS.
+		if (bryce?.Toggle != null)
+		{
+			Click(bryce.Toggle.ScreenPosition());
+			await Settle(0.6f);
+			if (bryce.Enabled)
+			{
+				_toggleOk = false;
+				GD.PrintErr("[MenuShotDriver] VERIFY FAIL: toggle click did not disable the BRYCE layer");
+			}
+		}
 		await Shoot("bryce-04-off");
 
 		// SETTINGS is the 3rd bar (index 2).
@@ -202,10 +243,12 @@ public partial class MenuShotDriver : Node3D
 			demoNode.GetNodeOrNull<MenuAudio>("Audio")?.ExportWavs(ProjectSettings.GlobalizePath("res://playtest/menu-shots/audio"));
 
 		// Lock-in gate (DDT): every state we claimed to capture must exist and
-		// be a real frame. Godot's process exit code is unreliable here (benign
+		// be a real frame, AND the behavioral asserts must have held - the
+		// toggle clicks flipped the layer (both ways) and the fps probe read
+		// >= 55. Godot's process exit code is unreliable here (benign
 		// teardown noise makes it non-zero even on clean runs), so the gate is
 		// the printed VERIFY PASS/FAIL marker.
-		bool ok = true;
+		bool ok = _toggleOk && _fpsOk;
 		foreach (var name in _shots)
 		{
 			var path = $"{OutDir}/{name}.png";
@@ -221,6 +264,13 @@ public partial class MenuShotDriver : Node3D
 	}
 
 	private readonly List<string> _shots = new();
+
+	// Folded into the VERIFY gate (final-review finding 2a/2b): every toggle
+	// click must have actually flipped MenuBryce.Enabled, and the fps probe
+	// (taken with BRYCE live) must average >= 55. Both start true so a clean
+	// run passes unchanged; a dead click or slow frame now FAILS the gate.
+	private bool _toggleOk = true;
+	private bool _fpsOk = true;
 
 	private async Task Settle(float seconds) =>
 		await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
