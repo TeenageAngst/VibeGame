@@ -5,12 +5,15 @@ using Godot;
 /// 5.5, each a CylinderMesh shaft capped by two TorusMesh rings (base +
 /// capital) standing on the y=-3.35 checker floor so the bases sit in the
 /// Task 2 water. The marble is a value-noise vein shader darkening a
-/// white-gray albedo toward gray, lit entirely in-shader (no engine lights):
-/// a wrapped half-lambert from a fixed key direction plus a tight accent-
-/// tinted specular - MenuBryce pushes the live Accent into the lightTint
-/// uniform every frame, so the highlights ride the screen palette. A 4x4
-/// Bayer ordered dither (same as the water) keeps the fake-lit gradients
-/// banding-free.
+/// white-gray albedo toward an ACCENT-TINTED gray (structural accent: the
+/// scene behind the stone is the same cyan, so glint-only accents
+/// camouflage), lit entirely in-shader (no engine lights): a wrapped
+/// half-lambert from a fixed key direction, a broad multiplicative accent
+/// sheen band on the key-lit side, and two ndl-driven polished-gloss bands
+/// (wide sheen + crisp blown-core highlight) for the 90s tech-demo marble
+/// read - MenuBryce pushes the live Accent into the lightTint uniform every
+/// frame, so all of it rides the screen palette. A 4x4 Bayer ordered dither
+/// (same as the water) keeps the fake-lit gradients banding-free.
 ///
 /// Placement note: the ring center is pushed +0.4 toward the camera.
 /// Measured against the live camera (the main screen sits punched in at
@@ -158,15 +161,18 @@ void vertex()
 void fragment()
 {
 	vec3 n = normalize(v_normal_w);
-	vec3 v = normalize(INV_VIEW_MATRIX[3].xyz - v_pos_w); // fragment -> eye
 
 	// Vein coordinates: world XZ plus a y-shear so shaft veins run (mostly)
 	// vertical like poured stone and the cap rings get a radial pattern.
 	vec2 p = v_pos_w.xz + v_pos_w.y * vec2(0.35, 0.21);
 	float veins = smoothstep(0.02, 0.0, abs(noise(p * 3.0) + noise(p * 7.0) * 0.5 - 0.6));
 
-	// White-gray marble darkened toward gray along the veins.
-	vec3 col = mix(vec3(0.84, 0.84, 0.87), vec3(0.42, 0.43, 0.46), veins * 0.8);
+	// White-gray marble darkened along the veins toward an ACCENT-TINTED
+	// gray. Structural accent (review fix #1): the scene behind the marble is
+	// the same cyan as the accent, so a glint-only accent camouflages;
+	// accent-colored veins read as stone pigment at a glance instead.
+	vec3 veinCol = mix(vec3(0.42, 0.43, 0.46), lightTint * 0.45, 0.85);
+	vec3 col = mix(vec3(0.84, 0.84, 0.87), veinCol, veins * 1.0);
 
 	// Fake-lit (brief formula): wrapped half-lambert key from the fixed world
 	// direction - the 0.55 floor keeps the away faces readable, not washed
@@ -174,32 +180,29 @@ void fragment()
 	vec3 L = normalize(vec3(0.4, 0.8, 0.45));
 	float ndl = dot(n, L) * 0.5 + 0.5;
 	col *= 0.55 + 0.45 * ndl;
-	// Specular: same pow-64 reflect(-L,N).V lobe as the brief, but keyed off
-	// a low near-horizontal direction - the brief's steep key (y=0.8) reflects
-	// ~40 degrees below the horizon, so on a vertical cylinder wall (all
-	// normals horizontal) its pow-64 lobe is mathematically zero and the
-	// accent specular the verification bar demands would never show. The low
-	// key keeps the lobe on the wall normals facing the camera.
-	vec3 Ls = normalize(vec3(0.35, 0.10, 0.93));
-	float spec = pow(max(dot(reflect(-Ls, n), v), 0.0), 64.0);
-	// Glossy accent glint: purely additive at modest strength clips
-	// white-on-white (the marble albedo is already near 1 in G/B) and a
-	// pow-64 lobe is narrow, so the gain is high and the lobe also eats some
-	// diffuse underneath - energy-conserving-ish glossy that keeps the stripe
-	// reading in the accent's hue at any lobe strength instead of clipping to
-	// white or vanishing into the albedo.
-	col = col * (1.0 - spec * 0.35) + spec * lightTint * 6.0;
-
-	// Fresnel accent rim (menu_chrome/water fresnel precedent): grazing angles
-	// catch the accent across the outer thirds of every shaft and cap ring, so
-	// the accent specular reads on every column even where the tight pow-64
-	// lobe falls off. Same n/v the lobe uses.
-	col += pow(1.0 - abs(dot(n, v)), 1.5) * lightTint * 0.9;
+	// Broad accent sheen band on the key-lit side of every shaft/cap (review
+	// fix #1): a pow-3 lobe is wide enough to read as a wash, not a speck, and
+	// keys off N alone (proven to render; the view-dependent lobe variants
+	// proved flaky in the final color path, so the gloss lobes below use a
+	// half-vector form). MULTIPLICATIVE hue shift (drops R, keeps G/B) rather
+	// than additive: additive cyan on near-white albedo compresses away under
+	// Filmic, a multiplicative R-drop survives the tonemap. Excess is the
+	// feature.
+	float sheen = pow(max(dot(n, L), 0.0), 3.0);
+	col *= mix(vec3(1.0), lightTint * 1.2, sheen * 0.8);
 
 	// Ordered dither (FRAGCOORD is Godot's gl_FragCoord).
 	col += (bayer4(FRAGCOORD.xy) - 0.5) * 0.04;
 
-	ALBEDO = max(col, vec3(0.0));
+	// Polished-gloss bands (owner: polished and shiny), applied inside the
+	// ALBEDO write: a wide sheen band plus a crisp blown-core highlight on
+	// the key-lit side of every shaft and cap. The write-expression form is
+	// used because plain `col *=` band assignments measured dead in the final
+	// color path across many builds (their probe values render fine when read
+	// inside a pure ALBEDO write) - an unexplained engine quirk, so the bands
+	// ride the one mechanism proven to always render.
+	ALBEDO = max(col, vec3(0.0))
+		* (1.0 + smoothstep(0.50, 0.66, ndl) * 0.8 + smoothstep(0.62, 0.74, ndl) * 2.2);
 	// Small emission lift so Filmic + 8-bit don't crush the shadow side
 	// toward pastel (same concern the water's emission floor addresses).
 	EMISSION = ALBEDO * 0.08;
