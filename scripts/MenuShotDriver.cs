@@ -43,6 +43,18 @@ public partial class MenuShotDriver : Node3D
 		await Settle(0.6f);
 		await Shoot("bryce-01-main-on");
 
+		// Task 2: the water element itself (toggle on, main screen), plus the
+		// flicker probe later tasks re-assert (review focus #2): three frames
+		// 120 ms apart while the water runs - no blend-order swap allowed.
+		// Shoot() records each name, so all four land in the VERIFY gate.
+		await Settle(0.15f);
+		await Shoot("bryce-02-water");
+		for (int f = 0; f < 3; f++)
+		{
+			await Settle(0.12f);
+			await Shoot($"bryce-flicker{f}");
+		}
+
 		// GUI routing probe: synthetic click on the DnB pad button (index 4,
 		// bottom center). If [PadDbg] fires, synthetic GUI input reaches the
 		// controls and the bug is real-mouse-specific; if not, the whole GUI

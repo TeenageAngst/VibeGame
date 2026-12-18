@@ -2,10 +2,11 @@ using System;
 using Godot;
 
 /// <summary>
-/// BRYCE maximalist backdrop layer host. Task 1 lays the scaffold only: an
-/// (empty) layer root, the MORE/LESS BRYCE toggle, and the accent-tinted
-/// fade wipe that swaps the layer in and out. Layer content - water,
-/// columns, orbs, toroidals - lands in later tasks under LayerRoot.
+/// BRYCE maximalist backdrop layer host. Task 1 laid the scaffold: the
+/// MORE/LESS BRYCE toggle, the accent-tinted fade wipe that swaps the layer
+/// in and out, and LayerRoot for the content. Task 2 adds the first element
+/// (mirror water under LayerRoot); columns, orbs and toroidals land in
+/// later tasks.
 ///
 /// Everything BRYCE tints reads MenuWorld.AccentCurrent (the single accent
 /// source) every frame into Accent, so the layer always matches the live
@@ -16,6 +17,7 @@ public partial class MenuBryce : Node3D
 {
 	private MenuWorld _world = null!;
 	private Node3D _root = null!;    // layer content root; visible only when enabled
+	private BryceWater _water = null!; // Task 2: mirror water, first element
 	private ColorRect _fade = null!; // full-screen accent wipe
 	private Camera3D? _cam;          // cached at _Ready; drives the toggle anchor
 	private Tween? _wipe;
@@ -35,9 +37,14 @@ public partial class MenuBryce : Node3D
 		_world = GetParent() as MenuWorld
 			?? throw new InvalidOperationException("MenuBryce must be hosted under MenuWorld");
 
-		// Layer content root: deliberately empty in Task 1.
+		// Layer content root: hidden until the layer is enabled.
 		_root = new Node3D { Name = "LayerRoot", Visible = false };
 		AddChild(_root);
+
+		// Task 2: mirror water is the first element, live under the root so
+		// it is only visible while BRYCE is enabled.
+		_water = new BryceWater { Name = "Water" };
+		_root.AddChild(_water);
 
 		// Fade wipe: full-screen accent ColorRect on its own CanvasLayer,
 		// above every HUD layer (MenuDemo's topmost is Flash at 31) so the
@@ -109,5 +116,11 @@ public partial class MenuBryce : Node3D
 		// frame; struct assignment, no per-frame allocations.
 		Accent = _world.AccentCurrent;
 		_fade.Color = Accent;
+
+		// Drive the water swell + accent. Controller ruling: pass the Accent
+		// components as-is (sRGB treated as linear, CrystalButton precedent).
+		// Uniform writes only - no per-frame allocations.
+		_water.Tick((float)Time.GetTicksMsec() / 1000f);
+		_water.WaterMat.SetShaderParameter("accent", new Vector3(Accent.R, Accent.G, Accent.B));
 	}
 }
