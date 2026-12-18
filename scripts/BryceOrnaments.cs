@@ -7,9 +7,11 @@ using Godot;
 ///
 /// ORBS: each orb i rides a ring of radius 3.0 + (i%3)*0.8 tilted by rotZ
 /// of i*0.4 rad, at speed 0.25 + i*0.05 and phase i*0.9 (brief). Every orb
-/// is the same three-piece stack: a gel sphere (r=0.3, unshaded alpha 0.9,
-/// no depth write), a chrome core (r=0.12, unshaded white, OPAQUE so it
-/// renders in the opaque pass and can never blend-order-swap), and a 1.4
+/// is the same three-piece stack: a gel sphere (r=0.3, unshaded alpha 0.75
+/// after the chrome treatment pass - was 0.9, which buried the core), a
+/// fake-chrome core (r=0.19 - enlarged from 0.12, which never read;
+/// OPAQUE BryceShapes.ChromeShaderCode env reflection, so it renders in the
+/// opaque pass and shows through the gel), and a 1.4
 /// halo quad carrying the shared radial-glow texture. The gel/halo colors
 /// are the live MenuBryce Accent hue-rotated by i*0.13 per orb via
 /// Color.ToHsv/FromHsv - full-strength accent value/saturation, so the
@@ -30,6 +32,14 @@ using Godot;
 /// keeps the slabs reading as disjointed faceted crystals, not a blob,
 /// because the spiral gaps (0.55 rad at r=2.2 ~= 1.2 units between slab
 /// centers vs 0.7 slab width) stay open at every height.
+///
+/// CHROME BALLS (chrome treatment pass, front 3): seven free-floating
+/// fake-chrome spheres (r 0.25-0.5, one shared unit-sphere mesh scaled per
+/// instance, the SAME shared chrome material as the orb cores) drifting and
+/// bobbing in the scene's empty zones - right half of the screen, above the
+/// tunnel mouth, flanking the right statue. Every position passes through
+/// BryceShapes.MenuKeepOut in Tick, so no ball can ever cover the menu bars
+/// or the footer crystals (owner rule).
 ///
 /// Perf (60fps constraint): all meshes shared across the family, all
 /// orbit/spiral parameters precomputed once in _Ready, and Tick only
@@ -52,7 +62,11 @@ public partial class BryceOrnaments : Node3D
 
 	// Brief material constants: gel alpha 0.9, hue shift i*0.13, halo
 	// alpha (soft bloom, not a solid card), staircase spin/bob.
-	private const float GelAlpha = 0.9f;
+	// Chrome treatment pass (owner feedback "I don't see the chrome"): gel
+	// alpha dropped 0.9 -> 0.75 so the enlarged chrome core actually reads
+	// through the shell, and the core material is the shared fake-chrome
+	// env shader (BryceShapes.ChromeShaderCode) instead of flat white.
+	private const float GelAlpha = 0.75f;
 	private const float OrbHueStep = 0.13f;
 	private const float HaloAlpha = 0.55f;
 	private const float StairSpin = 0.05f;    // rad/s around Y
@@ -66,6 +80,31 @@ public partial class BryceOrnaments : Node3D
 	private const float StairBaseY = -1.8f;
 	private const float StairRiseStep = 0.16f;
 
+	// Chrome treatment pass, front 3: free-floating chrome balls - the
+	// "where is the chrome" answer in your face. Seven unit-sphere instances
+	// (shared mesh, scaled per ball, one shared chrome material with the orb
+	// cores) drifting/bobbing in the scene's empty zones: the right half
+	// (clear of the bars' x <= 0.9 keep-out column), above the tunnel mouth,
+	// and flanking the right statue. Every position runs through
+	// BryceShapes.MenuKeepOut in Tick, so even a drifted ball can never
+	// cover the bars or the footer crystals.
+	private const int BallCount = 7;
+	private const float BallDriftAmp = 0.35f;   // x drift, world units
+	private const float BallDriftSpeed = 0.22f; // rad/s
+	private const float BallBobAmp = 0.22f;     // y bob, world units
+	private const float BallBobSpeed = 0.45f;   // rad/s
+	private static readonly Vector3[] BallBase =
+	{
+		new(2.4f, 2.6f, 1.2f),    // right half, high - the headline ball
+		new(4.0f, 1.4f, 0.8f),    // right half, mid
+		new(5.3f, 2.9f, 0.2f),    // far right, above the statue's head line
+		new(3.4f, -0.4f, 1.6f),   // right half, level with the toroidals
+		new(4.8f, -1.6f, 1.2f),   // right of the footer keep-out (x > 4)
+		new(1.8f, 3.6f, 0.6f),    // above the tunnel mouth, right of the bars
+		new(2.6f, 4.6f, -3.0f),   // high above the tunnel, deep backdrop
+	};
+	private static readonly float[] BallRadius = { 0.5f, 0.35f, 0.28f, 0.3f, 0.42f, 0.25f, 0.4f };
+
 	/// <summary>Live accent, pushed in from MenuBryce._Process every frame
 	/// while enabled (struct property, no allocations). Tick hue-rotates it
 	/// per orb and writes the shared fluid accent uniform.</summary>
@@ -73,12 +112,15 @@ public partial class BryceOrnaments : Node3D
 
 	// Shared geometry: one mesh per family (60fps constraint).
 	private Mesh _gelMesh = null!;          // sphere r=0.3, all 16 orbs
-	private Mesh _coreMesh = null!;         // sphere r=0.12, all 16 orbs
+	private Mesh _coreMesh = null!;         // sphere r=0.19, all 16 orbs (+ chrome balls' template)
 	private Mesh _haloMesh = null!;         // 1.4 quad, all 16 orbs
 	private ArrayMesh _quartzMesh = null!;  // BryceShapes.QuartzMesh(0.35, 0.5), all 32 slabs
+	private Mesh _ballMesh = null!;         // unit sphere r=1, all chrome balls (scaled per instance)
 
-	// Shared materials: chrome core (opaque white) + the fluid crystal fill.
-	private StandardMaterial3D _coreMat = null!;
+	// Shared materials: fake-chrome env shader for the orb cores AND the
+	// free-floating chrome balls (one instance, pushed once per Tick) + the
+	// fluid crystal fill.
+	private ShaderMaterial _coreMat = null!;
 	private ShaderMaterial _fluidMat = null!;
 
 	// Per-orb state: root holder + precomputed orbit parameters + the
@@ -97,6 +139,11 @@ public partial class BryceOrnaments : Node3D
 	private readonly MeshInstance3D[] _slabs = new MeshInstance3D[SlabCount];
 	private readonly Vector3[] _slabBase = new Vector3[SlabCount];
 
+	// Per-ball state: the drifting instance (shared mesh, per-instance scale
+	// = BallRadius) and its drift phase (index-derived, precomputed).
+	private readonly MeshInstance3D[] _balls = new MeshInstance3D[BallCount];
+	private readonly float[] _ballPhase = new float[BallCount];
+
 	// Glow texture cached once (MenuTiles3D pattern) - never per-node.
 	private static ImageTexture? _glowTex;
 
@@ -106,18 +153,24 @@ public partial class BryceOrnaments : Node3D
 
 		// ---- Shared geometry -------------------------------------------------
 		_gelMesh = new SphereMesh { Radius = 0.3f, Height = 0.6f, RadialSegments = 24 };
-		_coreMesh = new SphereMesh { Radius = 0.12f, Height = 0.24f, RadialSegments = 12 };
+		// Chrome treatment pass: core radius 0.12 -> 0.19 (the r=0.12 ball
+		// inside alpha-0.9 gel was invisible - "I don't see the chrome");
+		// 16 radial segments keep the env-reflection highlights smooth.
+		_coreMesh = new SphereMesh { Radius = 0.19f, Height = 0.38f, RadialSegments = 16 };
 		_haloMesh = new QuadMesh { Size = new Vector2(1.4f, 1.4f) }; // faces +Z (camera side)
 		_quartzMesh = BryceShapes.QuartzMesh(0.35f, 0.5f);
+		// Chrome balls: ONE unit sphere for the whole family, scaled per
+		// instance (BallRadius) - shared mesh, 60fps constraint.
+		_ballMesh = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 24 };
 
 		// ---- Shared materials ------------------------------------------------
-		// Chrome core: opaque unshaded white (MenuDemo orb-core tint) - the
-		// opaque pass can't blend-order-swap against anything.
-		_coreMat = new StandardMaterial3D
-		{
-			ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-			AlbedoColor = new Color(0.949f, 0.973f, 1f),
-		};
+		// Chrome core + chrome balls: the shared fake-chrome env shader
+		// (BryceShapes.ChromeShaderCode), OPAQUE - the opaque pass renders
+		// the core before the gel blends over it, and with gel alpha 0.75 +
+		// core r=0.19 the polished metal now reads through the shell. One
+		// material instance covers cores AND free balls (no per-orb hue
+		// needed; the accent push retints every chrome at once).
+		_coreMat = new ShaderMaterial { Shader = new Shader { Code = BryceShapes.ChromeShaderCode } };
 		// Crystal fill: the CrystalButton fluid shader, one shared material
 		// for all 32 slabs. fillUp=1 pools at the UV base; boost stays low
 		// (brief) - the slabs are ambient garnish, not hover-reactive.
@@ -208,6 +261,24 @@ public partial class BryceOrnaments : Node3D
 			_slabs[i] = slab;
 			_stairRoot.AddChild(slab);
 		}
+
+		// ---- Free-floating chrome balls (chrome treatment pass, front 3) ----
+		// One shared unit-sphere mesh + the shared chrome material; per-ball
+		// scale carries the radius, per-ball phase spreads the drift.
+		for (int i = 0; i < BallCount; i++)
+		{
+			_ballPhase[i] = i * 1.7f;
+			var ball = new MeshInstance3D
+			{
+				Name = $"ChromeBall{i}",
+				Mesh = _ballMesh,
+				MaterialOverride = _coreMat,
+				Position = BallBase[i],
+				Scale = Vector3.One * BallRadius[i],
+			};
+			_balls[i] = ball;
+			AddChild(ball);
+		}
 	}
 
 	/// <summary>Advance the ornaments: orb positions on their tilted rings,
@@ -221,6 +292,10 @@ public partial class BryceOrnaments : Node3D
 		// components treated as linear per CrystalButton precedent).
 		_fluidMat.SetShaderParameter("time", t);
 		_fluidMat.SetShaderParameter("accent", new Vector3(Accent.R, Accent.G, Accent.B));
+
+		// Chrome (cores + free balls share the one material): retint the
+		// env shader's accent streak / fresnel rim once per frame.
+		_coreMat.SetShaderParameter("accent_tint", new Vector3(Accent.R, Accent.G, Accent.B));
 
 		// Orbs: one HSV decomposition of the accent, then a hue rotate per
 		// orb (i*0.13). Full s/v kept from the accent - the gel albedo IS
@@ -263,6 +338,20 @@ public partial class BryceOrnaments : Node3D
 				p.Y + Mathf.Sin(t * BobSpeed + i * BobPhase) * BobAmp,
 				p.Z);
 			_slabs[i].Position = stairXform.AffineInverse() * BryceShapes.MenuKeepOut(world);
+		}
+
+		// Chrome balls: slow x drift + y bob around each stored base, then
+		// the MenuKeepOut guard (owner rule) - a drifted ball inside the
+		// bars' or footer's screen column is pushed behind that furniture's
+		// back plane, never in front of it. Struct math only.
+		for (int i = 0; i < BallCount; i++)
+		{
+			Vector3 b = BallBase[i];
+			float ph = _ballPhase[i];
+			_balls[i].Position = BryceShapes.MenuKeepOut(new Vector3(
+				b.X + Mathf.Sin(t * BallDriftSpeed + ph) * BallDriftAmp,
+				b.Y + Mathf.Sin(t * BallBobSpeed + ph * 1.7f) * BallBobAmp,
+				b.Z));
 		}
 	}
 }

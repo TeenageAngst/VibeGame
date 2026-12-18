@@ -11,10 +11,12 @@ using Godot;
 /// x = sin(t*0.35 + i*2.1) * 1.6, y = 0.6 + sin(t*0.9 + i) * 0.15, on a
 /// fixed z behind the menu bars. The shell is one shared TorusMesh
 /// (inner 0.5, outer 0.72 - the MenuDemo chrome-ring proportions) under one
-/// shared unshaded chrome-white alpha-0.5 material with
-/// DepthDrawMode.Disabled (sort-lock, review focus #2 - same discipline as
-/// the Task 4 gels/halos, and the water is OPAQUE so the stack can never
-/// blend-order swap). The bowl is the shared ConeMesh(0.45, 0.3) rotated
+/// shared OPAQUE fake-chrome material (BryceShapes.ChromeShaderCode: env-
+/// reflection sky ramp + sun glint + fresnel rim - the chrome treatment
+/// pass replaced the old alpha-0.5 ghost ring, which never read as metal).
+/// Opaque means default depth write, and the water/bowl stack still can't
+/// blend-order-swap: the bowl blends over an opaque depth-writing shell.
+/// The bowl is the shared ConeMesh(0.45, 0.3) rotated
 /// tip-down, carrying the FluidShaderCode with fillUp=0 so the liquid pools
 /// at the tip end - the bottom of the inverted bowl - and a per-toroidal
 /// tilt uniform from its own SloshSim. The bowl sits +0.05 toward the
@@ -50,8 +52,9 @@ public partial class BryceToroidal : Node3D
 	private const float BobAmp = 0.15f;
 	private const float BobSpeed = 0.9f;
 
-	// Brief material constants: chrome-white shell alpha 0.5.
-	private const float ShellAlpha = 0.5f;
+	// Chrome treatment pass (owner feedback: "I don't see the chrome"): the
+	// shell is OPAQUE fake chrome now (BryceShapes.ChromeShaderCode) - the
+	// old alpha-0.5 ghost ring never read as metal. No alpha constant left.
 
 	// Fixed depth behind the menu bars (bars sit on the z=0 anchor plane,
 	// the toggle plane is z=2.2): the toroidals read as backdrop garnish.
@@ -98,8 +101,9 @@ public partial class BryceToroidal : Node3D
 	private Mesh _torusMesh = null!;
 	private Mesh _bowlMesh = null!;
 
-	// Shared chrome shell material (the shell has no per-toroidal variation).
-	private StandardMaterial3D _shellMat = null!;
+	// Shared chrome shell material (the shell has no per-toroidal variation):
+	// opaque fake-chrome env shader, one instance across all six.
+	private ShaderMaterial _shellMat = null!;
 
 	// Per-toroidal state: drift root + own fluid material (each bowl's tilt
 	// uniform differs) + own SloshSim (lazily seeded on first Tick so the
@@ -121,16 +125,12 @@ public partial class BryceToroidal : Node3D
 		_bowlMesh = BryceShapes.ConeMesh(0.45f, 0.3f);
 
 		// ---- Shared materials ------------------------------------------------
-		// Chrome-white shell: unshaded alpha 0.5, depth-write OFF (sort-lock,
-		// review focus #2 - same discipline as the Task 4 gel/halo). MenuDemo
-		// orb-core chrome tint, alpha per the brief.
-		_shellMat = new StandardMaterial3D
-		{
-			ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-			Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-			DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-			AlbedoColor = new Color(0.949f, 0.973f, 1f, ShellAlpha),
-		};
+		// Chrome shell: the shared fake-chrome env shader (BryceShapes),
+		// OPAQUE (no Transparency, default depth write) - real metal reads
+		// only with nothing blending over it. The bowl keeps its own
+		// transparent fluid material and the +z sort bias; an opaque shell
+		// depth-writes, so the bowl can never blend-order-swap against it.
+		_shellMat = new ShaderMaterial { Shader = new Shader { Code = BryceShapes.ChromeShaderCode } };
 
 		for (int i = 0; i < Count; i++)
 		{
@@ -182,6 +182,11 @@ public partial class BryceToroidal : Node3D
 		_lastT = t;
 		_haveLastT = true;
 		if (dt <= 0f) dt = 1f / 60f;
+
+		// Chrome shell: retint the shared env shader's accent streak /
+		// fresnel rim with the live accent (pass-as-is, CrystalButton
+		// precedent). One push - the material is shared by all six shells.
+		_shellMat.SetShaderParameter("accent_tint", new Vector3(Accent.R, Accent.G, Accent.B));
 
 		for (int i = 0; i < Count; i++)
 		{

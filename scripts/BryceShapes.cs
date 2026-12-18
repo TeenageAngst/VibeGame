@@ -84,6 +84,85 @@ void fragment()
 }
 ";
 
+	/// <summary>Fake-chrome shader, ONE shared home for every chrome family
+	/// (toroidal shells, orb cores, floating chrome balls): the classic 90s
+	/// painted-env trick from shaders/menu_chrome.gdshader - the view-
+	/// reflection vector samples a vertical sky ramp (the same five stops as
+	/// MenuWorld.MakeEnvMapTexture, so chrome reflects the world it hangs
+	/// in), plus a sun glint, an accent streak, a strong fresnel rim and a
+	/// 4x4 Bayer ordered dither for the period crunch (BryceWater /
+	/// BryceShapes fluid precedent). OPAQUE by construction: chrome reads as
+	/// polished metal at a glance only when nothing blends over it. Uniform
+	/// accent_tint is pushed per family from the live MenuWorld accent
+	/// (pass-as-is, CrystalButton precedent).</summary>
+	public const string ChromeShaderCode = @"
+shader_type spatial;
+render_mode unshaded;
+
+uniform vec3 accent_tint : source_color = vec3(0.0, 0.898, 1.0);
+
+varying vec3 v_normal_w;
+varying vec3 v_view_w;
+
+void vertex()
+{
+	v_normal_w = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec4 wp = MODEL_MATRIX * vec4(VERTEX, 1.0);
+	v_view_w = wp.xyz - INV_VIEW_MATRIX[3].xyz;
+}
+
+// 4x4 Bayer ordered dither (branchless closed form, BryceShapes fluid /
+// BryceWater precedent) - the ramp's smooth gradient would band under
+// Filmic + 8-bit without it.
+float bayer4(vec2 p)
+{
+	vec2 q = floor(p);
+	float x0 = mod(q.x, 2.0), y0 = mod(q.y, 2.0);
+	float x1 = mod(floor(q.x * 0.5), 2.0), y1 = mod(floor(q.y * 0.5), 2.0);
+	float h0 = mod(2.0 * x0 + 3.0 * y0, 4.0);
+	float h1 = mod(2.0 * x1 + 3.0 * y1, 4.0);
+	return (4.0 * h0 + h1) / 16.0;
+}
+
+// Five-stop vertical env ramp, verbatim MenuWorld.MakeEnvMapTexture stops:
+// #0a2a7a -> #37c8ff (42%) -> #ffffff (52%) -> #123a66 (58%) -> #04102e.
+// The white 42-52% band is the horizon the chrome reads against.
+vec3 ramp(float t)
+{
+	if (t < 0.42) return mix(vec3(0.039, 0.165, 0.478), vec3(0.216, 0.784, 1.0), t / 0.42);
+	if (t < 0.52) return mix(vec3(0.216, 0.784, 1.0), vec3(1.0), (t - 0.42) / 0.10);
+	if (t < 0.58) return mix(vec3(1.0), vec3(0.071, 0.227, 0.400), (t - 0.52) / 0.06);
+	return mix(vec3(0.071, 0.227, 0.400), vec3(0.016, 0.063, 0.180), clamp((t - 0.58) / 0.42, 0.0, 1.0));
+}
+
+void fragment()
+{
+	vec3 n = normalize(v_normal_w);
+	vec3 v = normalize(v_view_w);
+	vec3 r = reflect(v, n);
+
+	// Sky gradient + horizon band sampled by the reflection vector.
+	vec3 col = ramp(clamp(r.y * 0.5 + 0.5, 0.0, 1.0));
+
+	// Sun glint high behind-left (same direction as the painted env's sun).
+	vec3 sunDir = normalize(vec3(-0.4, 0.65, 0.35));
+	col += vec3(1.0) * pow(max(dot(r, sunDir), 0.0), 20.0) * 0.6;
+
+	// Accent streak: the painted env's cyan band, retinted to the live
+	// screen accent so chrome rides the palette like every other element.
+	col += accent_tint * smoothstep(0.06, 0.0, abs(r.y + 0.18)) * 0.35;
+
+	// Strong fresnel rim - the metallic edge highlight that sells chrome.
+	float fres = pow(1.0 - abs(dot(n, v)), 2.2);
+	col += mix(vec3(0.85, 0.95, 1.0), accent_tint, 0.4) * fres * 0.55;
+
+	// Period crunch: ordered dither before the final output.
+	col += (bayer4(FRAGCOORD.xy) - 0.5) * 0.035;
+
+	ALBEDO = col;
+}
+";
+
 	/// <summary>Flat-shaded hex prism with a pyramidal tip, centered on the
 	/// origin. radius = hex circumradius, height = total height. Verbatim copy
 	/// of MenuDemo.CrystalButton.BuildQuartzMesh: per-face vertices +
