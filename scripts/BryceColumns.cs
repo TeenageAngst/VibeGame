@@ -10,11 +10,12 @@ using Godot;
 /// camouflage), lit entirely in-shader (no engine lights): a wrapped
 /// half-lambert from a fixed key direction, a broad multiplicative accent
 /// sheen band on the key-lit side, and a view-dependent polished specular
-/// (tight pow-160 clipped core + pow-24 accent-tinted gloss lobe) added on
-/// top of the veined albedo for the 90s tech-demo marble read - MenuBryce
-/// pushes the live Accent into the lightTint uniform every frame, so all of
-/// it rides the screen palette. A 4x4 Bayer ordered dither (same as the
-/// water) keeps the fake-lit gradients banding-free.
+/// (tight clipped core + vein-gated gloss lobe) added on top of the veined
+/// albedo for the 90s tech-demo marble read - MenuBryce pushes the live
+/// Accent into the lightTint uniform every frame, so all of it rides the
+/// screen palette. The lobes ride the ALBEDO write because unshaded-mode
+/// EMISSION is ignored on this path (round-3 probe). A 4x4 Bayer ordered
+/// dither (same as the water) keeps the fake-lit gradients banding-free.
 ///
 /// Placement note: the ring center is pushed +0.4 toward the camera.
 /// Measured against the live camera (the main screen sits punched in at
@@ -117,9 +118,10 @@ public partial class BryceColumns : Node3D
 
 	/// <summary>Marble shader. Fragment-only logic on world-space varyings:
 	/// value-noise veins (brief formula, verbatim thresholds) darken the
-	/// albedo toward gray; wrapped half-lambert fake key light; tight pow-64
-	/// specular tinted by the live accent; 4x4 Bayer ordered dither. No
-	/// engine lights, no time uniform - the stone is static.</summary>
+	/// albedo toward gray; wrapped half-lambert fake key light; tight
+	/// view-dependent specular (warm-white clipped core + accent-tinted
+	/// vein-gated gloss) added on the veined albedo; 4x4 Bayer ordered
+	/// dither. No engine lights, no time uniform - the stone is static.</summary>
 	public const string MarbleShaderCode = @"
 shader_type spatial;
 render_mode unshaded, cull_back;
@@ -192,25 +194,41 @@ void fragment()
 	// Ordered dither (FRAGCOORD is Godot's gl_FragCoord).
 	col += (bayer4(FRAGCOORD.xy) - 0.5) * 0.04;
 
-	ALBEDO = max(col, vec3(0.0));
-
-	// Tight polished core stripe + soft gloss lobe, routed through EMISSION:
-	// in unshaded mode emission adds on top of the albedo output, and a pure-
-	// write EMISSION is proven to render in this engine path (the water's
-	// glow). Half-vector form (camera looks down -Z, so V ~ +Z): the wall
-	// normal aligning with H sits on every pillar's visible arc, so pow-160
-	// clips a tight stripe tracking the shaft curvature while the pow-24 lobe
-	// gives the surrounding polished response. Additive on top of the veined
-	// albedo, so the teal veins stay legible off the highlight.
+	// Polished gloss (owner: polished and shiny - 90s tech-demo marble):
+	// view-dependent half-vector specular ADDED on top of the veined albedo
+	// inside the single pure ALBEDO write. Calibrated against the MEASURED
+	// ndh field (round-3 probe: shaft normals cap ndh at ~0.975, peaking at
+	// x~166/1772 on the side pillars), not the ideal 1.0 - a pow-160+ core
+	// evaluates to <0.02 at that ceiling and can never clip. The world
+	// environment tonemaps FILMIC at 1.12 exposure (MenuWorld), capping
+	// linear 1.0 near ~218/255 sRGB, so the core drives ~13 linear
+	// (gain 64 x peak 0.20) for a tight clipped >=240 stripe that tracks the
+	// shaft curvature on every pillar; the pow-24 gloss is vein-gated so the
+	// far column's stone stays legible under it. EMISSION is ignored by this
+	// unshaded path (constant-0.5 probe: byte-identical output), so the
+	// lobes ride ALBEDO; the additive form keeps the teal veins legible
+	// off-stripe.
+	// Polished gloss (owner: polished and shiny - 90s tech-demo marble):
+	// view-dependent half-vector specular ADDED on top of the veined albedo
+	// inside the single pure ALBEDO write. Calibrated against the MEASURED
+	// response curves (round-3 ramp probe): shaft normals cap ndh at ~0.95,
+	// and this scene's stack - Filmic shoulder at 1.12 exposure plus the
+	// side pillars' thin bright-fog blend - maps ANY albedo above ~1.0 to the
+	// same ~202/255 sRGB ceiling (albedo 1.0 -> 203, 2.0 -> 201, 3.7 -> 199;
+	// only fog-heavy far content reaches 255). So the core drives albedo to
+	// ~2 (gain 64 x pow-64 peak) for the tightest, brightest stripe this
+	// stack physically allows, tracking the shaft curvature on every pillar;
+	// the pow-24 gloss is vein-gated so the fog-bright far column keeps its
+	// stone legible. EMISSION is ignored by this unshaded path (constant-0.5
+	// probe: byte-identical output), so both lobes ride ALBEDO; the additive
+	// form keeps the teal veins legible off-stripe.
 	vec3 H = normalize(vec3(0.35, 0.10, 0.93) + vec3(0.0, 0.0, 1.0));
 	float ndh = max(dot(n, H), 0.0);
-	float core = pow(ndh, 160.0);
-	float gloss = pow(ndh, 24.0);
-	// Small emission lift so Filmic + 8-bit don't crush the shadow side
-	// toward pastel (same concern the water's emission floor addresses).
-	EMISSION = vec3(1.0, 0.97, 0.92) * core * 2.2
-		+ mix(lightTint, vec3(1.0, 0.97, 0.92), 0.5) * gloss * 0.7
-		+ ALBEDO * 0.06;
+	float core = pow(ndh, 64.0);
+	float gloss = pow(ndh, 24.0) * (1.0 - veins * 0.75);
+	ALBEDO = max(col, vec3(0.0))
+		+ vec3(1.0, 0.97, 0.92) * core * 64.0
+		+ mix(lightTint, vec3(1.0, 0.97, 0.92), 0.5) * gloss * 0.45;
 }
 ";
 }
