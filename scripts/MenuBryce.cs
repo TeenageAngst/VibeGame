@@ -30,6 +30,8 @@ public partial class MenuBryce : Node3D
 	private BryceGrids _grids = null!;       // Wave B: wireframe grid horizon
 	private BrycePrisms _prisms = null!;     // Wave B: revolving prism field
 	private BryceStatues _statues = null!;   // Wave B: SMK marble statues
+	private BryceMeta _meta = null!;         // Meta: shapes out of shapes (gear pair, lattice, starburst)
+	private BryceClock _clock = null!;       // Owner add: crystal clock, REAL time, BOTH states
 	private ColorRect _fade = null!; // full-screen accent wipe
 	private Camera3D? _cam;          // cached at _Ready; drives the toggle anchor
 	private Tween? _wipe;
@@ -111,6 +113,20 @@ public partial class MenuBryce : Node3D
 		_root.AddChild(_prisms);
 		_statues = new BryceStatues { Name = "Statues" };
 		_root.AddChild(_statues);
+
+		// Meta family ("shapes out of shapes"): the grand gear pair, the
+		// geodesic node-sphere and the prism starburst under the same root
+		// (enabled-visibility per the controller ruling).
+		_meta = new BryceMeta { Name = "Meta" };
+		_root.AddChild(_meta);
+
+		// Owner addition: the crystal clock tells real local time in AND out
+		// of Bryce mode, so it is hosted HERE (MenuBryce level, sibling of
+		// LayerRoot and of the toggle) - never under the hidden layer root.
+		// Static furniture placement on the z=2.2 plane (see BryceClock doc);
+		// mesh-only, so it cannot eat menu clicks.
+		_clock = new BryceClock { Name = "Clock", Position = new Vector3(3.92f, 0.77f, 2.2f) };
+		AddChild(_clock);
 
 		// Real mirror chrome: the layer's ReflectionProbe (see field doc).
 		// Sibling of LayerRoot, NOT under it: the probe's own gate (Visible +
@@ -231,6 +247,11 @@ public partial class MenuBryce : Node3D
 		Accent = _world.AccentCurrent;
 		_fade.Color = Accent;
 
+		// The crystal clock ticks in BOTH states (it survives the toggle):
+		// hands from DateTime.Now, accent tint - struct writes only.
+		_clock.Accent = Accent;
+		_clock.Tick();
+
 		// Drive the water swell + accent. Controller ruling: pass the Accent
 		// components as-is (sRGB treated as linear, CrystalButton precedent).
 		// Uniform writes only - no per-frame allocations.
@@ -269,6 +290,12 @@ public partial class MenuBryce : Node3D
 			_grids.Tick((float)Time.GetTicksMsec() / 1000f);
 			_prisms.Accent = Accent;
 			_prisms.Tick((float)Time.GetTicksMsec() / 1000f);
+
+			// Meta: the composite constructs tick on the same clock. Tick is
+			// allocation-free (four root rotations + four guarded positions +
+			// uniform pushes); the Accent setter is a struct property.
+			_meta.Accent = Accent;
+			_meta.Tick((float)Time.GetTicksMsec() / 1000f);
 		}
 	}
 }

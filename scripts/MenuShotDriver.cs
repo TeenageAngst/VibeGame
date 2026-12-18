@@ -161,6 +161,13 @@ public partial class MenuShotDriver : Node3D
 		// changed at every step. Folded into the VERIFY gate via _interopOk.
 		await InteropProbe(demo, bryce);
 
+		// Meta family ("shapes out of shapes"): the grand gear pair + geodesic
+		// node-sphere + prism starburst, main screen with BRYCE on (the
+		// interop probe ends back on main). Shoot() records the name, so it
+		// lands in the VERIFY gate.
+		await Settle(0.3f);
+		await Shoot("bryce-09-meta");
+
 		// GUI routing probe: synthetic click on the DnB pad button (index 4,
 		// bottom center). If [PadDbg] fires, synthetic GUI input reaches the
 		// controls and the bug is real-mouse-specific; if not, the whole GUI
@@ -205,6 +212,14 @@ public partial class MenuShotDriver : Node3D
 				GD.PrintErr("[MenuShotDriver] VERIFY FAIL: toggle click did not disable the BRYCE layer");
 			}
 		}
+		// Owner addition (crystal clock): it survives the toggle, so with
+		// BRYCE OFF the clock node must still exist and be visible - the
+		// graph-side half of the both-states contract (the visual half is
+		// bryce-04-off / bryce-09-meta, reviewed against the captures).
+		BryceClock? clock = bryce?.GetNodeOrNull<BryceClock>("Clock");
+		Expect(clock != null && clock.Visible,
+			"crystal clock present and visible with BRYCE off");
+
 		// Log the parallax anchor at the purity frame; must match the
 		// 03-main print (synthetic clicks cannot move it - see
 		// LogMouseAnchor).
