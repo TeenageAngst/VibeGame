@@ -13,9 +13,12 @@ using Godot;
 public static class BryceShapes
 {
 	/// <summary>Liquid-core shader: flowing bands, undulating meniscus that
-	/// leans against container acceleration, sparkle streaks. Verbatim copy of
-	/// MenuDemo.CrystalButton.FluidShader - uniforms accent/time/boost/wobble/
-	/// tilt/fillUp, driven per element family with one shared Material.</summary>
+	/// leans against container acceleration, sparkle streaks. Copy of
+	/// MenuDemo.CrystalButton.FluidShader plus one deliberate wave-B
+	/// divergence - the 4x4 Bayer ordered dither before the final output
+	/// (BRYCE-exclusive: staircase slabs + slosh bowls; MenuDemo's private
+	/// original stays untouched) - uniforms accent/time/boost/wobble/tilt/
+	/// fillUp, driven per element family with one shared Material.</summary>
 	public const string FluidShaderCode = @"
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -33,6 +36,18 @@ float noise(vec2 p)
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
 	           mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+// 4x4 Bayer ordered dither (branchless, same closed form as BryceWater /
+// BryceColumns) - kills Filmic/8-bit banding on the fluid gradients.
+float bayer4(vec2 p)
+{
+	vec2 q = floor(p);
+	float x0 = mod(q.x, 2.0), y0 = mod(q.y, 2.0);
+	float x1 = mod(floor(q.x * 0.5), 2.0), y1 = mod(floor(q.y * 0.5), 2.0);
+	float h0 = mod(2.0 * x0 + 3.0 * y0, 4.0);
+	float h1 = mod(2.0 * x1 + 3.0 * y1, 4.0);
+	return (4.0 * h0 + h1) / 16.0;
 }
 
 void fragment()
@@ -55,6 +70,11 @@ void fragment()
 	vec3 col = mix(deep, bright, above * (0.5 + 0.5 * n));
 	// Sparkle streaks riding the flow (soft pow: hard pow shimmered).
 	col += accent * pow(noise(p * 4.0 + vec2(0.0, -time * 1.6)), 4.0) * 0.4 * above;
+
+	// Ordered dither before the final output (ruled fix, wave B): the
+	// BRYCE-exclusive copies of this shader (staircase slabs, slosh bowls)
+	// both get the dither for free; MenuDemo's private original is untouched.
+	col += (bayer4(FRAGCOORD.xy) - 0.5) * 0.06;
 
 	ALBEDO = col;
 	// Filled region reads as opaque liquid; above the meniscus the fluid mesh

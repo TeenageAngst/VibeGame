@@ -84,6 +84,11 @@ public partial class BryceToroidal : Node3D
 	// +/-0.035, so the lean dominates it) without clipping.
 	private const float TiltGain = 40f;
 
+	// Ruled fix (reviewer Minor #1): the GAINED value pushed to the shader is
+	// clamped to +/-0.3 as cheap insurance - a dt hitch the sim's internal
+	// clamp can't fully absorb must never hand the bowl a wild lean.
+	private const float TiltPushClamp = 0.3f;
+
 	/// <summary>Live accent, pushed in from MenuBryce._Process every frame
 	/// while enabled (struct property, no allocations). Tick passes the
 	/// components through as-is into each bowl's fluid material.</summary>
@@ -199,7 +204,7 @@ public partial class BryceToroidal : Node3D
 			// CrystalButton precedent), shared clock, gained tilt.
 			_bowlMats[i].SetShaderParameter("time", t);
 			_bowlMats[i].SetShaderParameter("accent", new Vector3(Accent.R, Accent.G, Accent.B));
-			_bowlMats[i].SetShaderParameter("tilt", _slosh[i]!.Tilt * TiltGain);
+			_bowlMats[i].SetShaderParameter("tilt", Mathf.Clamp(_slosh[i]!.Tilt * TiltGain, -TiltPushClamp, TiltPushClamp));
 		}
 	}
 }

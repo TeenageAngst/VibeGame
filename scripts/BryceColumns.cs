@@ -121,10 +121,17 @@ public partial class BryceColumns : Node3D
 	/// albedo toward gray; wrapped half-lambert fake key light; tight
 	/// view-dependent specular (warm-white clipped core + accent-tinted
 	/// vein-gated gloss) added on the veined albedo; 4x4 Bayer ordered
-	/// dither. No engine lights, no time uniform - the stone is static.</summary>
+	/// dither. No engine lights, no time uniform - the stone is static.
+	/// Cull note (wave-B): cull_disabled is the conservative side for the
+	/// SMK scan meshes (winding unverified; the tunnel's CullMode.Disabled
+	/// precedent) and costs only negligible overdraw on the closed column
+	/// meshes. It is NOT the cure for the bryce-06 statue speckle - that
+	/// defect persists under both cull modes, every material and renderer
+	/// tested (isolation matrix in the wave-b report: engine/import-level,
+	/// reported as a concern).</summary>
 	public const string MarbleShaderCode = @"
 shader_type spatial;
-render_mode unshaded, cull_back;
+render_mode unshaded, cull_disabled;
 
 uniform vec3 lightTint : source_color = vec3(0.0, 0.898, 1.0);
 
@@ -197,34 +204,21 @@ void fragment()
 	// Polished gloss (owner: polished and shiny - 90s tech-demo marble):
 	// view-dependent half-vector specular ADDED on top of the veined albedo
 	// inside the single pure ALBEDO write. Calibrated against the MEASURED
-	// ndh field (round-3 probe: shaft normals cap ndh at ~0.975, peaking at
-	// x~166/1772 on the side pillars), not the ideal 1.0 - a pow-160+ core
-	// evaluates to <0.02 at that ceiling and can never clip. The world
-	// environment tonemaps FILMIC at 1.12 exposure (MenuWorld), capping
-	// linear 1.0 near ~218/255 sRGB, so the core drives ~13 linear
-	// (gain 64 x peak 0.20) for a tight clipped >=240 stripe that tracks the
-	// shaft curvature on every pillar; the pow-24 gloss is vein-gated so the
-	// far column's stone stays legible under it. EMISSION is ignored by this
-	// unshaded path (constant-0.5 probe: byte-identical output), so the
-	// lobes ride ALBEDO; the additive form keeps the teal veins legible
-	// off-stripe.
-	// Polished gloss (owner: polished and shiny - 90s tech-demo marble):
-	// view-dependent half-vector specular ADDED on top of the veined albedo
-	// inside the single pure ALBEDO write. Calibrated against the MEASURED
 	// response curves (round-3 ramp probe): shaft normals cap ndh at ~0.95,
 	// and this scene's stack - Filmic shoulder at 1.12 exposure plus the
 	// side pillars' thin bright-fog blend - maps ANY albedo above ~1.0 to the
 	// same ~202/255 sRGB ceiling (albedo 1.0 -> 203, 2.0 -> 201, 3.7 -> 199;
 	// only fog-heavy far content reaches 255). So the core drives albedo to
-	// ~2 (gain 64 x pow-64 peak) for the tightest, brightest stripe this
-	// stack physically allows, tracking the shaft curvature on every pillar;
+	// the stack's ceiling (gain 64 x pow-96 peak - wave-B polish tightened
+	// the core 64 -> 96 for a tighter stripe) tracking the shaft curvature on
+	// every pillar;
 	// the pow-24 gloss is vein-gated so the fog-bright far column keeps its
 	// stone legible. EMISSION is ignored by this unshaded path (constant-0.5
 	// probe: byte-identical output), so both lobes ride ALBEDO; the additive
 	// form keeps the teal veins legible off-stripe.
 	vec3 H = normalize(vec3(0.35, 0.10, 0.93) + vec3(0.0, 0.0, 1.0));
 	float ndh = max(dot(n, H), 0.0);
-	float core = pow(ndh, 64.0);
+	float core = pow(ndh, 96.0);
 	float gloss = pow(ndh, 24.0) * (1.0 - veins * 0.75);
 	ALBEDO = max(col, vec3(0.0))
 		+ vec3(1.0, 0.97, 0.92) * core * 64.0

@@ -129,8 +129,11 @@ void fragment()
 	vec3 v = normalize(v_view_w);
 
 	// Mirror fresnel (menu_chrome.gdshader:48-50): steep view = deep water,
-	// grazing view = sky reflection.
-	float fres = pow(1.0 - abs(dot(n, v)), 3.0);
+	// grazing view = sky reflection. Wave-B polish: a 1.3 rim gain (clamped
+	// so the mix never extrapolates past the sky tint) strengthens the rim;
+	// the emission floor below is untouched - the >=0.35 saturation intent
+	// still governs.
+	float fres = min(pow(1.0 - abs(dot(n, v)), 3.0) * 1.3, 1.0);
 
 	vec3 deep = accent * 0.45;
 	vec3 sky = mix(vec3(0.62, 0.88, 1.0), accent, 0.35);

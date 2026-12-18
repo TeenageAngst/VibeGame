@@ -86,6 +86,32 @@ public partial class MenuShotDriver : Node3D
 			await Shoot($"bryce-05-slosh-flicker{f}");
 		}
 
+		// Wave B: the whole swarm live at once (grid + tunnel + prisms +
+		// statues + density-bumped orbs/slabs/toroidals), main screen with
+		// BRYCE on, plus the re-asserted flicker probe (review focus #2).
+		// Shoot() records each name, so all four land in the VERIFY gate.
+		await Settle(0.15f);
+		await Shoot("bryce-06-swarm");
+		for (int f = 0; f < 3; f++)
+		{
+			await Settle(0.12f);
+			await Shoot($"bryce-06-flicker{f}");
+		}
+
+		// FPS probe (wave-B task 6): average Engine.GetFramesPerSecond() over
+		// ~2 s and print once. Placed HERE - right after the swarm captures,
+		// while BRYCE is on and everything is live - because the <55 fps cut
+		// rule (orbs/slabs) is about this layer; at the end of the run BRYCE
+		// is toggled off and the measurement would be of an empty scene.
+		double fpsSum = 0.0;
+		const int fpsSamples = 20;
+		for (int i = 0; i < fpsSamples; i++)
+		{
+			await Settle(0.1f);
+			fpsSum += Engine.GetFramesPerSecond();
+		}
+		GD.Print($"[MenuShotDriver] fps={fpsSum / fpsSamples:F1}");
+
 		// GUI routing probe: synthetic click on the DnB pad button (index 4,
 		// bottom center). If [PadDbg] fires, synthetic GUI input reaches the
 		// controls and the bug is real-mouse-specific; if not, the whole GUI
