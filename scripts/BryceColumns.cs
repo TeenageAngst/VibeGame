@@ -9,11 +9,12 @@ using Godot;
 /// scene behind the stone is the same cyan, so glint-only accents
 /// camouflage), lit entirely in-shader (no engine lights): a wrapped
 /// half-lambert from a fixed key direction, a broad multiplicative accent
-/// sheen band on the key-lit side, and two ndl-driven polished-gloss bands
-/// (wide sheen + crisp blown-core highlight) for the 90s tech-demo marble
-/// read - MenuBryce pushes the live Accent into the lightTint uniform every
-/// frame, so all of it rides the screen palette. A 4x4 Bayer ordered dither
-/// (same as the water) keeps the fake-lit gradients banding-free.
+/// sheen band on the key-lit side, and a view-dependent polished specular
+/// (tight pow-160 clipped core + pow-24 accent-tinted gloss lobe) added on
+/// top of the veined albedo for the 90s tech-demo marble read - MenuBryce
+/// pushes the live Accent into the lightTint uniform every frame, so all of
+/// it rides the screen palette. A 4x4 Bayer ordered dither (same as the
+/// water) keeps the fake-lit gradients banding-free.
 ///
 /// Placement note: the ring center is pushed +0.4 toward the camera.
 /// Measured against the live camera (the main screen sits punched in at
@@ -180,32 +181,36 @@ void fragment()
 	vec3 L = normalize(vec3(0.4, 0.8, 0.45));
 	float ndl = dot(n, L) * 0.5 + 0.5;
 	col *= 0.55 + 0.45 * ndl;
-	// Broad accent sheen band on the key-lit side of every shaft/cap (review
-	// fix #1): a pow-3 lobe is wide enough to read as a wash, not a speck, and
-	// keys off N alone (proven to render; the view-dependent lobe variants
-	// proved flaky in the final color path, so the gloss lobes below use a
-	// half-vector form). MULTIPLICATIVE hue shift (drops R, keeps G/B) rather
-	// than additive: additive cyan on near-white albedo compresses away under
-	// Filmic, a multiplicative R-drop survives the tonemap. Excess is the
-	// feature.
+	// Broad accent sheen on the key-lit side of every shaft/cap (review fix
+	// #1, round 1 - kept): multiplicative hue shift (drops R, keeps G/B),
+	// because additive cyan on near-white albedo compresses away under
+	// Filmic. Wide and soft by design; the tight polished response below is
+	// view-dependent.
 	float sheen = pow(max(dot(n, L), 0.0), 3.0);
 	col *= mix(vec3(1.0), lightTint * 1.2, sheen * 0.8);
 
 	// Ordered dither (FRAGCOORD is Godot's gl_FragCoord).
 	col += (bayer4(FRAGCOORD.xy) - 0.5) * 0.04;
 
-	// Polished-gloss bands (owner: polished and shiny), applied inside the
-	// ALBEDO write: a wide sheen band plus a crisp blown-core highlight on
-	// the key-lit side of every shaft and cap. The write-expression form is
-	// used because plain `col *=` band assignments measured dead in the final
-	// color path across many builds (their probe values render fine when read
-	// inside a pure ALBEDO write) - an unexplained engine quirk, so the bands
-	// ride the one mechanism proven to always render.
-	ALBEDO = max(col, vec3(0.0))
-		* (1.0 + smoothstep(0.50, 0.66, ndl) * 0.8 + smoothstep(0.62, 0.74, ndl) * 2.2);
+	ALBEDO = max(col, vec3(0.0));
+
+	// Tight polished core stripe + soft gloss lobe, routed through EMISSION:
+	// in unshaded mode emission adds on top of the albedo output, and a pure-
+	// write EMISSION is proven to render in this engine path (the water's
+	// glow). Half-vector form (camera looks down -Z, so V ~ +Z): the wall
+	// normal aligning with H sits on every pillar's visible arc, so pow-160
+	// clips a tight stripe tracking the shaft curvature while the pow-24 lobe
+	// gives the surrounding polished response. Additive on top of the veined
+	// albedo, so the teal veins stay legible off the highlight.
+	vec3 H = normalize(vec3(0.35, 0.10, 0.93) + vec3(0.0, 0.0, 1.0));
+	float ndh = max(dot(n, H), 0.0);
+	float core = pow(ndh, 160.0);
+	float gloss = pow(ndh, 24.0);
 	// Small emission lift so Filmic + 8-bit don't crush the shadow side
 	// toward pastel (same concern the water's emission floor addresses).
-	EMISSION = ALBEDO * 0.08;
+	EMISSION = vec3(1.0, 0.97, 0.92) * core * 2.2
+		+ mix(lightTint, vec3(1.0, 0.97, 0.92), 0.5) * gloss * 0.7
+		+ ALBEDO * 0.06;
 }
 ";
 }
