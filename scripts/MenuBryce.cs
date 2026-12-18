@@ -8,8 +8,11 @@ using Godot;
 /// (mirror water under LayerRoot); Task 3 the marble colonnade; Task 4 the
 /// orbiting orbs + spiral crystal staircase; Task 5 the hovering toroidals
 /// with sloshing water bowls. The mirror-chrome upgrade ("Upgrade to real
-/// mirrors") added the layer's ReflectionProbe, which feeds the real cubemap
-/// to every chrome family through BryceShapes.ChromeShaderCode.
+/// mirrors") added the layer's ReflectionProbe: every chrome family's opaque
+/// core is a shaded StandardMaterial3D mirror whose engine IBL samples the
+/// probe's cubemap (BryceShapes.ChromeShaderCode is only the low-alpha style
+/// veil over it - it carries no sampler). SetEnabled gates the probe on
+/// layer visibility so it burns no per-frame captures while off.
 ///
 /// Everything BRYCE tints reads MenuWorld.AccentCurrent (the single accent
 /// source) every frame into Accent, so the layer always matches the live
@@ -33,11 +36,15 @@ public partial class MenuBryce : Node3D
 
 	// Real mirror chrome (owner decision "Upgrade to real mirrors"): the
 	// layer's single ReflectionProbe. Godot 4.7 exposes NO script-side probe
-	// texture (no get_texture in the 4.7.2 API dump), but the renderer binds
-	// the live probe's cubemap to the built-in scene sampler
-	// `refprobe1_texture` - the same sampler the engine's own standard-
-	// material IBL (reflection_process) reads - so BryceShapes.ChromeShaderCode
-	// declares that name and samples it directly; no C# texture plumbing.
+	// texture (no get_texture in the 4.7.2 API dump), and the built-in
+	// `refprobe1_texture` scene sampler binds ONLY the engine's standard-
+	// material programs - a custom ShaderMaterial that declares it reads
+	// Godot's default WHITE sampler (verified by capture: flat-white balls,
+	// reverted). The shipped mirror is therefore NATIVE: every chrome core
+	// (orb cores, free balls, toroidal rings) is a shaded StandardMaterial3D
+	// (Metallic 1 / Roughness 0.06) whose engine IBL (reflection_process)
+	// samples this probe's cubemap; BryceShapes.ChromeShaderCode is only the
+	// low-alpha style veil blended over the cores and carries no sampler.
 	// Volume from the placement constants: chrome balls drift x [1.45, 5.65]
 	// y [-1.82, 4.82] z [-3.0, 1.6] (BryceOrnaments BallBase +/- BallDrift/
 	// BobAmp), orb rings sweep +/-4.6, toroidals sit at z=-1, statues flank
@@ -45,10 +52,15 @@ public partial class MenuBryce : Node3D
 	// chrome element plus margin. MaxDistance 140 reaches the r=120 sky
 	// sphere so upward reflections capture the painted sky mesh (fog-exempt,
 	// menu_starfield.gdshader) instead of the flat background color.
-	// UpdateMode UPDATE_ALWAYS = real-time, the brief's preferred mode; the
-	// sanctioned fallback if the fps gate fails is UPDATE_ONCE + a small
-	// position nudge per SetEnabled (4.7 docs: moving the probe forces an
-	// update). One probe only (docs: at most one UPDATE_ALWAYS per scene).
+	// UpdateMode: Always (real-time, the brief's preferred mode) while the
+	// layer is on; SetEnabled flips it to Once + invisible while off so the
+	// probe burns zero per-frame captures in the default off state (Once =
+	// one capture then idle; Always re-captures every frame the moment it is
+	// flipped back on, before the wipe reveals the layer). The sanctioned
+	// fps fallback, if Always ever fails the 55 gate, is staying on Once
+	// permanently + a small position nudge per SetEnabled (4.7 docs: moving
+	// the probe forces an update). One probe only (docs: at most one
+	// UPDATE_ALWAYS per scene).
 	private ReflectionProbe? _probe;
 
 	/// <summary>Whether the BRYCE layer is currently shown.</summary>
@@ -101,16 +113,20 @@ public partial class MenuBryce : Node3D
 		_root.AddChild(_statues);
 
 		// Real mirror chrome: the layer's ReflectionProbe (see field doc).
-		// Sibling of LayerRoot, NOT under it: the probe keeps updating while
-		// the layer is hidden, so the first frame after a toggle-on already
-		// has a captured cubemap (UPDATE_ALWAYS re-captures every frame
-		// regardless). BlendDistance 0 = no edge fade (the box already
-		// covers the whole volume); shadows stay off (probe-rendered shadows
-		// every frame are the docs' explicit perf trap).
+		// Sibling of LayerRoot, NOT under it: the probe's own gate (Visible +
+		// UpdateMode, flipped in SetEnabled) is the single switch - LayerRoot's
+		// visibility must not double-gate it. Starts Once + invisible because
+		// the layer boots OFF: no per-frame captures before the first toggle,
+		// and SetEnabled(true) flips it to Always BEFORE the wipe tween starts,
+		// so by the wipe midpoint (root reveal) the cubemap is already fresh -
+		// no stale/black first frame. BlendDistance 0 = no edge fade (the box
+		// already covers the whole volume); shadows stay off (probe-rendered
+		// shadows every frame are the docs' explicit perf trap).
 		_probe = new ReflectionProbe
 		{
 			Name = "ChromeProbe",
-			UpdateMode = ReflectionProbe.UpdateModeEnum.Always,
+			UpdateMode = ReflectionProbe.UpdateModeEnum.Once,
+			Visible = false,
 			Size = new Vector3(12f, 10f, 8f),
 			MaxDistance = 140f,
 			BlendDistance = 0f,
@@ -176,6 +192,22 @@ public partial class MenuBryce : Node3D
 		Enabled = on;
 		if (Toggle != null) Toggle.Enabled = on;
 		GD.Print($"[MenuBryce] state={(on ? "on" : "off")}");
+
+		// Mirror-probe gate (fix round 1, Important #2): the probe updates
+		// only while the layer is on. UpdateMode Always costs six full scene
+		// renders per frame - pure waste in the default off state - so this
+		// flips it to Once + invisible on the way out and back to Always +
+		// visible on the way in, BEFORE the wipe tween starts: Always
+		// re-captures every frame from this instant, so the cubemap is fresh
+		// by the wipe midpoint that reveals the layer (no stale first frame),
+		// and off-state frames burn no probe captures at all.
+		if (_probe != null)
+		{
+			_probe.Visible = on;
+			_probe.UpdateMode = on
+				? ReflectionProbe.UpdateModeEnum.Always
+				: ReflectionProbe.UpdateModeEnum.Once;
+		}
 
 		// Kill any in-flight wipe so rapid toggles can't interleave two
 		// midpoints and leave the root visibility desynced.
