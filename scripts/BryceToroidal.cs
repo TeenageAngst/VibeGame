@@ -1,7 +1,7 @@
 using Godot;
 
 /// <summary>
-/// BRYCE Task 5 hovering toroidals: three chrome-white tori drifting on
+/// BRYCE Task 5 hovering toroidals: six chrome-white tori drifting on
 /// slow sine paths, each cradling a small inverted-cone fluid bowl whose
 /// surface sloshes against the container's motion via BryceShapes.SloshSim
 /// (spring 26 / damper 5.5 / tilt clamp +/-0.35, dt clamped <= 0.05 inside
@@ -40,7 +40,7 @@ using Godot;
 /// </summary>
 public partial class BryceToroidal : Node3D
 {
-	private const int Count = 3;
+	private const int Count = 6;
 
 	// Brief motion constants: x drift amp/speed/phase step, y base/amp/speed.
 	private const float DriftAmp = 1.6f;
@@ -89,7 +89,7 @@ public partial class BryceToroidal : Node3D
 	/// components through as-is into each bowl's fluid material.</summary>
 	public Color Accent { get; set; }
 
-	// Shared geometry: one torus + one bowl cone across all three.
+	// Shared geometry: one torus + one bowl cone across all six.
 	private Mesh _torusMesh = null!;
 	private Mesh _bowlMesh = null!;
 

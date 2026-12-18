@@ -22,6 +22,8 @@ public partial class MenuBryce : Node3D
 	private BryceColumns _columns = null!; // Task 3: marble colonnade
 	private BryceOrnaments _ornaments = null!; // Task 4: orbs + crystal staircase
 	private BryceToroidal _toroidal = null!; // Task 5: hovering slosh-bowl toroidals
+	private BryceGrids _grids = null!;       // Wave B: wireframe grid + tunnel
+	private BrycePrisms _prisms = null!;     // Wave B: revolving prism field
 	private ColorRect _fade = null!; // full-screen accent wipe
 	private Camera3D? _cam;          // cached at _Ready; drives the toggle anchor
 	private Tween? _wipe;
@@ -64,6 +66,13 @@ public partial class MenuBryce : Node3D
 		// same root (inherits enabled-visibility per the controller ruling).
 		_toroidal = new BryceToroidal { Name = "Toroidal" };
 		_root.AddChild(_toroidal);
+
+		// Wave B: the swarm shapes - wireframe grid + recycled tunnel and the
+		// revolving prism field - under the same root (enabled-visibility).
+		_grids = new BryceGrids { Name = "Grids" };
+		_root.AddChild(_grids);
+		_prisms = new BrycePrisms { Name = "Prisms" };
+		_root.AddChild(_prisms);
 
 		// Fade wipe: full-screen accent ColorRect on its own CanvasLayer,
 		// above every HUD layer (MenuDemo's topmost is Flash at 31) so the
@@ -160,6 +169,16 @@ public partial class MenuBryce : Node3D
 			// uniforms + drift transforms, no per-frame allocations.
 			_toroidal.Accent = Accent;
 			_toroidal.Tick((float)Time.GetTicksMsec() / 1000f);
+
+			// Wave B: grid + tunnel and the prism field tick on the same
+			// clock. Both Ticks are allocation-free (struct transform writes
+			// + string-keyed uniform pushes); the prisms' Accent setter
+			// change-guards, so per-frame cost is a compare unless the
+			// palette moved.
+			_grids.Accent = Accent;
+			_grids.Tick((float)Time.GetTicksMsec() / 1000f);
+			_prisms.Accent = Accent;
+			_prisms.Tick((float)Time.GetTicksMsec() / 1000f);
 		}
 	}
 }

@@ -1,8 +1,8 @@
 using Godot;
 
 /// <summary>
-/// BRYCE Task 4 ornaments: eight hue-shifted gel orbs on tilted orbits and
-/// a 24-slab spiral crystal staircase, both living under the MenuBryce
+/// BRYCE Task 4 ornaments: sixteen hue-shifted gel orbs on tilted orbits and
+/// a 32-slab spiral crystal staircase, both living under the MenuBryce
 /// LayerRoot so they inherit enabled-visibility.
 ///
 /// ORBS: each orb i rides a ring of radius 3.0 + (i%3)*0.8 tilted by rotZ
@@ -21,11 +21,11 @@ using Godot;
 /// carry DepthDrawMode.Disabled (sort-lock, review focus #2): with the
 /// water OPAQUE, halos over water can never swap blend order.
 ///
-/// STAIRCASE: 24 quartz slabs (BryceShapes.QuartzMesh(0.35, 0.5)) spiral
+/// STAIRCASE: 32 quartz slabs (BryceShapes.QuartzMesh(0.35, 0.5)) spiral
 /// up at angle i*0.55, radius 2.2, y = -1.8 + i*0.16, yaw = angle; the
 /// whole group spins 0.05 rad/s and each slab bobs sin(t*1.2 + i*0.3)*0.06
 /// around its stored base y (brief). One shared Mesh + one shared fluid
-/// Material (fillUp=1, low boost) across all 24 slabs - the fluid's own
+/// Material (fillUp=1, low boost) across all 32 slabs - the fluid's own
 /// meniscus/sparkle/flow shading plus the ordered-dither-free accent fill
 /// keeps the slabs reading as disjointed faceted crystals, not a blob,
 /// because the spiral gaps (0.55 rad at r=2.2 ~= 1.2 units between slab
@@ -38,8 +38,8 @@ using Godot;
 /// </summary>
 public partial class BryceOrnaments : Node3D
 {
-	private const int OrbCount = 8;
-	private const int SlabCount = 24;
+	private const int OrbCount = 16;
+	private const int SlabCount = 32;
 
 	// Brief motion constants (orbs): radius 3.0 + (i%3)*0.8, speed
 	// 0.25 + i*0.05, phase i*0.9, tilt rotZ of i*0.4 rad.
@@ -72,10 +72,10 @@ public partial class BryceOrnaments : Node3D
 	public Color Accent { get; set; }
 
 	// Shared geometry: one mesh per family (60fps constraint).
-	private Mesh _gelMesh = null!;          // sphere r=0.3, all 8 orbs
-	private Mesh _coreMesh = null!;         // sphere r=0.12, all 8 orbs
-	private Mesh _haloMesh = null!;         // 1.4 quad, all 8 orbs
-	private ArrayMesh _quartzMesh = null!;  // BryceShapes.QuartzMesh(0.35, 0.5), all 24 slabs
+	private Mesh _gelMesh = null!;          // sphere r=0.3, all 16 orbs
+	private Mesh _coreMesh = null!;         // sphere r=0.12, all 16 orbs
+	private Mesh _haloMesh = null!;         // 1.4 quad, all 16 orbs
+	private ArrayMesh _quartzMesh = null!;  // BryceShapes.QuartzMesh(0.35, 0.5), all 32 slabs
 
 	// Shared materials: chrome core (opaque white) + the fluid crystal fill.
 	private StandardMaterial3D _coreMat = null!;
@@ -119,7 +119,7 @@ public partial class BryceOrnaments : Node3D
 			AlbedoColor = new Color(0.949f, 0.973f, 1f),
 		};
 		// Crystal fill: the CrystalButton fluid shader, one shared material
-		// for all 24 slabs. fillUp=1 pools at the UV base; boost stays low
+		// for all 32 slabs. fillUp=1 pools at the UV base; boost stays low
 		// (brief) - the slabs are ambient garnish, not hover-reactive.
 		_fluidMat = new ShaderMaterial { Shader = new Shader { Code = BryceShapes.FluidShaderCode } };
 		_fluidMat.SetShaderParameter("fillUp", 1.0f);
