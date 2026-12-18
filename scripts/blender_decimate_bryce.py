@@ -10,6 +10,13 @@ For each file in assets/models/bryce/:
   4. Re-export GLB in place (default exporter settings, same node/material structure).
   5. Verify: re-import the exported GLB and count tris, and parse the GLB
      container JSON directly; both counts must agree and be < 50,000.
+
+Fix round 1 (2026-12-18): the first collapse pass ran WITHOUT delimiters and
+produced degenerate/overlapping sheets + winding damage - in Godot 4.7.2 both
+statues rendered speckled/perforated while the same files rendered clean in
+Blender. Isolation testing pinned it on the decimation (the un-decimated
+source renders clean in-game). Delimiters are now enabled on the collapse
+pass; re-run of this script reproduces the fixed assets.
 """
 
 import bpy
@@ -85,6 +92,12 @@ def decimate_and_export(name):
         mod = obj.modifiers.new(name="DecimateBryce", type='DECIMATE')
         mod.decimate_type = 'COLLAPSE'
         mod.ratio = ratio
+        # Fix round 1: delimiters keep collapse from merging across normal/
+        # sharp/uv/material/seam boundaries - without them the collapse
+        # produced degenerate/overlapping sheets and winding damage that
+        # rendered as speckle in Godot (see CREDITS.md).
+        valid = {e.identifier for e in mod.bl_rna.properties['delimit'].enum_items}
+        mod.delimit = valid & {'NORMAL', 'SHARP', 'UV', 'MATERIAL', 'SEAM'}
         bpy.context.view_layer.objects.active = obj
         obj.select_set(True)
         bpy.ops.object.modifier_apply(modifier=mod.name)

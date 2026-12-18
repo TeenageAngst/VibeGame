@@ -73,3 +73,18 @@ container parse — both agree. License unchanged: CC0 1.0.
 
 - `doryphoros.glb`: 275,181 → **44,000 tris** (collapse ratio 0.159895), 22.0 MiB → 3.5 MiB.
 - `zeus_artemision.glb`: 209,494 → **44,000 tris** (collapse ratio 0.210030), 16.8 MiB → 3.5 MiB.
+
+### Re-decimation (2026-12-18, wave-B fix round 1)
+
+The first collapse pass (above) ran WITHOUT delimiters and produced
+degenerate/overlapping sheets and winding damage: in Godot 4.7.2 both statues
+rendered speckled/perforated (z-fight-like stipple) while the same files
+rendered clean in Blender. Isolation testing pinned it on the decimation -
+the UN-decimated source (re-imported from the acquisition agent's STLs:
+275,181 / 209,494 tris) rendered clean in-game, as did a collapse pass with
+delimiters enabled. Both GLBs were therefore re-decimated in place with the
+SAME collapse ratios (0.159895 / 0.210030) plus Decimate delimiters
+{NORMAL, SHARP, UV, MATERIAL, SEAM} enabled (Blender 5.3 headless,
+`scripts/blender_decimate_bryce.py`), landing at 43,999 / 44,000 tris
+(<50k, GLB-parse verified). In-game capture-verified: both statues read as
+solid marble figures (bryce-06-swarm). License unchanged: CC0 1.0.
