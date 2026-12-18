@@ -60,6 +60,19 @@ public partial class MenuShotDriver : Node3D
 		await Settle(0.15f);
 		await Shoot("bryce-03-columns");
 
+		// Task 4: orbiting orbs + spiral crystal staircase (toggle on, main
+		// screen), plus the re-asserted flicker probe (review focus #2):
+		// three frames 120 ms apart - the halos over the water must not
+		// blend-order swap. Shoot() records each name, so all four land in
+		// the VERIFY gate.
+		await Settle(0.15f);
+		await Shoot("bryce-05-ornaments");
+		for (int f = 0; f < 3; f++)
+		{
+			await Settle(0.12f);
+			await Shoot($"bryce-05-flicker{f}");
+		}
+
 		// GUI routing probe: synthetic click on the DnB pad button (index 4,
 		// bottom center). If [PadDbg] fires, synthetic GUI input reaches the
 		// controls and the bug is real-mouse-specific; if not, the whole GUI

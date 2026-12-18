@@ -5,8 +5,8 @@ using Godot;
 /// BRYCE maximalist backdrop layer host. Task 1 laid the scaffold: the
 /// MORE/LESS BRYCE toggle, the accent-tinted fade wipe that swaps the layer
 /// in and out, and LayerRoot for the content. Task 2 added the first element
-/// (mirror water under LayerRoot); Task 3 adds the marble colonnade; orbs
-/// and toroidals land in later tasks.
+/// (mirror water under LayerRoot); Task 3 the marble colonnade; Task 4 the
+/// orbiting orbs + spiral crystal staircase; toroidals land in a later task.
 ///
 /// Everything BRYCE tints reads MenuWorld.AccentCurrent (the single accent
 /// source) every frame into Accent, so the layer always matches the live
@@ -19,6 +19,7 @@ public partial class MenuBryce : Node3D
 	private Node3D _root = null!;    // layer content root; visible only when enabled
 	private BryceWater _water = null!; // Task 2: mirror water, first element
 	private BryceColumns _columns = null!; // Task 3: marble colonnade
+	private BryceOrnaments _ornaments = null!; // Task 4: orbs + crystal staircase
 	private ColorRect _fade = null!; // full-screen accent wipe
 	private Camera3D? _cam;          // cached at _Ready; drives the toggle anchor
 	private Tween? _wipe;
@@ -51,6 +52,11 @@ public partial class MenuBryce : Node3D
 		// (inherits enabled-visibility per the controller ruling).
 		_columns = new BryceColumns { Name = "Columns" };
 		_root.AddChild(_columns);
+
+		// Task 4: orbiting gel orbs + spiral crystal staircase under the
+		// same root (inherits enabled-visibility per the controller ruling).
+		_ornaments = new BryceOrnaments { Name = "Ornaments" };
+		_root.AddChild(_ornaments);
 
 		// Fade wipe: full-screen accent ColorRect on its own CanvasLayer,
 		// above every HUD layer (MenuDemo's topmost is Flash at 31) so the
@@ -132,5 +138,15 @@ public partial class MenuBryce : Node3D
 		// Task 3: the columns' fake key light IS the accent - same pass-as-is
 		// ruling, uniform write only (struct, no allocations).
 		_columns.MarbleMat.SetShaderParameter("lightTint", new Vector3(Accent.R, Accent.G, Accent.B));
+
+		// Task 4: ornaments tick only while the layer is shown (the brief
+		// gates them on Enabled). Accent flows in as a struct property;
+		// Tick does the per-orb hue shifts + fluid uniforms + transforms,
+		// no per-frame allocations.
+		if (Enabled)
+		{
+			_ornaments.Accent = Accent;
+			_ornaments.Tick((float)Time.GetTicksMsec() / 1000f);
+		}
 	}
 }
