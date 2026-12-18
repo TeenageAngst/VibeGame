@@ -1,0 +1,113 @@
+using System;
+using Godot;
+
+/// <summary>
+/// BRYCE maximalist backdrop layer host. Task 1 lays the scaffold only: an
+/// (empty) layer root, the MORE/LESS BRYCE toggle, and the accent-tinted
+/// fade wipe that swaps the layer in and out. Layer content - water,
+/// columns, orbs, toroidals - lands in later tasks under LayerRoot.
+///
+/// Everything BRYCE tints reads MenuWorld.AccentCurrent (the single accent
+/// source) every frame into Accent, so the layer always matches the live
+/// screen palette. MenuDemo is never touched: the toggle handles its own
+/// input and this node owns its own CanvasLayer wipe.
+/// </summary>
+public partial class MenuBryce : Node3D
+{
+	private MenuWorld _world = null!;
+	private Node3D _root = null!;    // layer content root; visible only when enabled
+	private ColorRect _fade = null!; // full-screen accent wipe
+	private Camera3D? _cam;          // cached at _Ready; drives the toggle anchor
+	private Tween? _wipe;
+
+	/// <summary>Whether the BRYCE layer is currently shown.</summary>
+	public bool Enabled { get; private set; }
+
+	/// <summary>Live MenuWorld accent, pushed every _Process. Later BRYCE
+	/// elements tint with this.</summary>
+	public Color Accent { get; private set; }
+
+	/// <summary>The in-world toggle button (also the driver's aim target).</summary>
+	public BryceToggle? Toggle { get; private set; }
+
+	public override void _Ready()
+	{
+		_world = GetParent() as MenuWorld
+			?? throw new InvalidOperationException("MenuBryce must be hosted under MenuWorld");
+
+		// Layer content root: deliberately empty in Task 1.
+		_root = new Node3D { Name = "LayerRoot", Visible = false };
+		AddChild(_root);
+
+		// Fade wipe: full-screen accent ColorRect on its own CanvasLayer,
+		// above every HUD layer (MenuDemo's topmost is Flash at 31) so the
+		// swap is fully covered. Never eats clicks.
+		var fadeLayer = new CanvasLayer { Name = "Fade", Layer = 32 };
+		AddChild(fadeLayer);
+		_fade = new ColorRect
+		{
+			Name = "Wipe",
+			Color = Colors.White, // retinted to Accent every _Process
+			MouseFilter = Control.MouseFilterEnum.Ignore,
+			Modulate = new Color(1f, 1f, 1f, 0f),
+			Visible = false,
+		};
+		_fade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		fadeLayer.AddChild(_fade);
+
+		// Toggle: a sibling of the root, never hidden with it (it is the
+		// control, not the content). Anchored to screen (28, 48) - top-left,
+		// under the MEMORY CARD line - on the z=2.2 plane. The camera is
+		// never still (punch z 9.4<->7.7 per screen change, plus sway and
+		// mouse parallax), so a one-shot unprojection would drift off-screen;
+		// _Process re-anchors it every frame instead.
+		_cam = GetViewport().GetCamera3D();
+		Toggle = new BryceToggle { Name = "Toggle" };
+		Toggle.Toggled += () => SetEnabled(Toggle.Enabled);
+		AddChild(Toggle);
+		PlaceToggle();
+	}
+
+	/// <summary>Screen anchor for the toggle: top-left, under the MEMORY CARD
+	/// line.</summary>
+	private static readonly Vector2 ToggleAnchor = new(28f, 48f);
+
+	private void PlaceToggle()
+	{
+		if (_cam == null || Toggle == null) return;
+		Toggle.Position = BryceShapes.UnprojectToZ22(_cam, ToggleAnchor);
+	}
+
+	/// <summary>Flip the layer. The root visibility swaps at the midpoint of
+	/// a 0.4 s accent wipe (alpha 0 -> 0.8 -> 0), so the change wipes instead
+	/// of cutting. Prints the state flag the shot driver verifies.</summary>
+	public void SetEnabled(bool on)
+	{
+		if (Enabled == on) return;
+		Enabled = on;
+		if (Toggle != null) Toggle.Enabled = on;
+		GD.Print($"[MenuBryce] state={(on ? "on" : "off")}");
+
+		// Kill any in-flight wipe so rapid toggles can't interleave two
+		// midpoints and leave the root visibility desynced.
+		_wipe?.Kill();
+		_fade.Visible = true;
+		_wipe = CreateTween();
+		_wipe.TweenProperty(_fade, "modulate:a", 0.8f, 0.2f);
+		_wipe.TweenCallback(Callable.From(() => _root.Visible = on));
+		_wipe.TweenProperty(_fade, "modulate:a", 0f, 0.2f);
+		_wipe.TweenCallback(Callable.From(() => _fade.Visible = false));
+	}
+
+	public override void _Process(double delta)
+	{
+		// Keep the toggle on its screen anchor while the camera moves (see
+		// _Ready). Same per-frame transform pattern as MenuDemo's orbs and
+		// crystal buttons; no allocations.
+		PlaceToggle();
+		// Single accent source (controller ruling): read MenuWorld every
+		// frame; struct assignment, no per-frame allocations.
+		Accent = _world.AccentCurrent;
+		_fade.Color = Accent;
+	}
+}

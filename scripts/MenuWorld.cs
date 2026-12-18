@@ -126,6 +126,7 @@ public partial class MenuWorld : Node3D
 		};
 		AddChild(_camera);
 		_camera.LookAt(LookTarget);
+		AddChild(new MenuBryce { Name = "Bryce" }); // BRYCE maximalist layer (self-contained; root starts hidden)
 
 		_env = new Godot.Environment
 		{

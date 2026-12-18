@@ -8,7 +8,9 @@ using Godot;
 /// human at the keyboard. Not referenced by any game scene.</summary>
 public partial class MenuShotDriver : Node3D
 {
-	private static readonly string OutDir = @"D:\VibeGame\playtest\menu-shots\godot";
+	// Project-relative (controller ruling): captures must land inside the
+	// repo running the driver, not a hardcoded absolute path.
+	private static readonly string OutDir = ProjectSettings.GlobalizePath("res://playtest/menu-shots/godot");
 
 	public override async void _Ready()
 	{
@@ -23,6 +25,23 @@ public partial class MenuShotDriver : Node3D
 		await Shoot("02-loading", 0.35f);
 		await Settle(2.8f); // load fill + transition + main bars bake
 		await Shoot("03-main");
+
+		// BRYCE toggle (Task 1): synthetic-click the in-world toggle through
+		// the same _UnhandledInput path a real mouse press takes; MenuBryce
+		// must print [MenuBryce] state=on.
+		var bryce = demo.GetNodeOrNull<MenuBryce>("World/Bryce");
+		if (bryce?.Toggle == null)
+		{
+			GD.PrintErr("[MenuShotDriver] BRYCE toggle missing - layer toggle untested");
+		}
+		else
+		{
+			Vector2 brycePos = bryce.Toggle.ScreenPosition();
+			GD.Print($"[MenuShotDriver] bryce toggle screen pos: {brycePos}");
+			Click(brycePos);
+		}
+		await Settle(0.6f);
+		await Shoot("bryce-01-main-on");
 
 		// GUI routing probe: synthetic click on the DnB pad button (index 4,
 		// bottom center). If [PadDbg] fires, synthetic GUI input reaches the
@@ -55,6 +74,11 @@ public partial class MenuShotDriver : Node3D
 		Press(Key.Escape); // back to main
 		await Settle(2.8f);
 		await Shoot("07-back-main");
+
+		// BRYCE off again: same click path; MenuBryce must print state=off.
+		if (bryce?.Toggle != null) Click(bryce.Toggle.ScreenPosition());
+		await Settle(0.6f);
+		await Shoot("bryce-04-off");
 
 		// SETTINGS is the 3rd bar (index 2).
 		Press(Key.Down); Press(Key.Down);
@@ -106,7 +130,7 @@ public partial class MenuShotDriver : Node3D
 
 		GD.Print("[MenuShotDriver] done");
 		if (GetNodeOrNull<MenuDemo>("MenuDemo") is MenuDemo demoNode)
-			demoNode.GetNodeOrNull<MenuAudio>("Audio")?.ExportWavs(@"D:\VibeGame\playtest\menu-shots\audio");
+			demoNode.GetNodeOrNull<MenuAudio>("Audio")?.ExportWavs(ProjectSettings.GlobalizePath("res://playtest/menu-shots/audio"));
 
 		// Lock-in gate (DDT): every state we claimed to capture must exist and
 		// be a real frame. Godot's process exit code is unreliable here (benign
