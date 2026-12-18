@@ -24,9 +24,10 @@ using Godot;
 public partial class BryceStatues : Node3D
 {
 	// Target statue height in world units, and the water plane the feet stand
-	// on: BryceWater rests at y=-3.34 with crests to -3.065, so feet at -3.30
-	// put the ankles just inside the waterline - the columns' half-sunk base
-	// ring treatment, same as the colonnade.
+	// on: BryceWater rests at y=-3.34 with troughs to -3.29 and crests to
+	// -2.97 (water-reads-as-water round), so feet at -3.30 sit just under
+	// the lowest trough - the ankles stay just inside the waterline, the
+	// columns' half-sunk base ring treatment, same as the colonnade.
 	private const float TargetHeight = 2.6f;
 	private const float WaterY = -3.30f;
 

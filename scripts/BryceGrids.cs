@@ -8,8 +8,11 @@ using Godot;
 //   + 0.045..0.275 Gerstner displacement), and the water is OPAQUE - a grid
 //   at or below the band is hidden wherever the 40x40 water plane covers it
 //   (x +/-20, z -26..14), i.e. everywhere the receding grid should read.
-//   GridY is raised to -3.0, 0.065 above the highest crest: the glowing grid
-//   reads as a sheet just over the mirror water, never intersecting it.
+//   GridY is raised above the highest crest so the glowing grid reads as a
+//   sheet just over the mirror water, never intersecting it. The water-reads-
+//   as-water round widened the swell band (BryceWater surface now -3.29..
+//   -2.97), so GridY followed to -2.88 - 0.09 over the new crest, the same
+//   never-intersect relationship as the original -3.0/-3.065 pairing.
 // - Tunnel: 8 recycled segments, 2 units each, spanning local z in [-16, 0]
 //   (axis along Z, centered on the root origin), 14x9 cross-section (halfW 7
 //   / halfH 4.5), plus a static dark "EndCap" quad at z = -16. The root sits
@@ -43,14 +46,15 @@ using Godot;
 public partial class BryceGrids : Node3D
 {
 	// Grid constants: 60x60 units, 60 divisions (cell 1.0), scroll
-	// 0.8 units/s toward the camera. GridY -3.0 clears the water displacement
-	// band (surface -3.295..-3.065, BryceWater) by 0.065 at the highest crest:
-	// the opaque mirror water can never hide or fight the grid, and the grid
-	// reads as a glowing sheet just over the water (integration ruling).
+	// 0.8 units/s toward the camera. GridY -2.88 clears the water
+	// displacement band (surface -3.29..-2.97, BryceWater water-round amps)
+	// by 0.09 at the highest crest: the opaque mirror water can never hide
+	// or fight the grid, and the grid reads as a glowing sheet just over the
+	// water (integration ruling).
 	private const float GridSize = 60f;
 	private const int GridDivisions = 60;
 	private const float GridCell = GridSize / GridDivisions;   // 1.0
-	private const float GridY = -3.0f;
+	private const float GridY = -2.88f;
 	private const float GridScrollSpeed = 0.8f;
 
 	// Tunnel constants: 8 segments x 2 units, 14x9 cross-section, advance
