@@ -24,6 +24,7 @@ public partial class MenuBryce : Node3D
 	private BryceToroidal _toroidal = null!; // Task 5: hovering slosh-bowl toroidals
 	private BryceGrids _grids = null!;       // Wave B: wireframe grid + tunnel
 	private BrycePrisms _prisms = null!;     // Wave B: revolving prism field
+	private BryceStatues _statues = null!;   // Wave B: SMK marble statues
 	private ColorRect _fade = null!; // full-screen accent wipe
 	private Camera3D? _cam;          // cached at _Ready; drives the toggle anchor
 	private Tween? _wipe;
@@ -68,11 +69,14 @@ public partial class MenuBryce : Node3D
 		_root.AddChild(_toroidal);
 
 		// Wave B: the swarm shapes - wireframe grid + recycled tunnel and the
-		// revolving prism field - under the same root (enabled-visibility).
+		// revolving prism field - plus the SMK marble statues framing the
+		// staircase, all under the same root (enabled-visibility).
 		_grids = new BryceGrids { Name = "Grids" };
 		_root.AddChild(_grids);
 		_prisms = new BrycePrisms { Name = "Prisms" };
 		_root.AddChild(_prisms);
+		_statues = new BryceStatues { Name = "Statues" };
+		_root.AddChild(_statues);
 
 		// Fade wipe: full-screen accent ColorRect on its own CanvasLayer,
 		// above every HUD layer (MenuDemo's topmost is Flash at 31) so the
@@ -154,6 +158,10 @@ public partial class MenuBryce : Node3D
 		// Task 3: the columns' fake key light IS the accent - same pass-as-is
 		// ruling, uniform write only (struct, no allocations).
 		_columns.MarbleMat.SetShaderParameter("lightTint", new Vector3(Accent.R, Accent.G, Accent.B));
+
+		// Wave B: the statues share the columns' marble shader, so they ride
+		// the same accent lightTint push (their own material instance).
+		_statues.MarbleMat.SetShaderParameter("lightTint", new Vector3(Accent.R, Accent.G, Accent.B));
 
 		// Task 4: ornaments tick only while the layer is shown (the brief
 		// gates them on Enabled). Accent flows in as a struct property;
