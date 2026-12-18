@@ -179,6 +179,58 @@ void fragment()
 		return from + dir * t;
 	}
 
+	// ---------------------------------------------------------------- menu
+	// keep-out (owner rule: BRYCE must never cover the menu's interactive
+	// furniture). World-space regions derived from the live layout constants
+	// (MenuWorld.ComputeLayout / MenuDemo.BuildCrystalFooter), padded:
+	//  - BARS hang from TileAnchor (BarX, TopY, 0) = (-2.55, 1.9, 0): tile
+	//    collider boxes are 4.88 x 0.74 x 0.5 centered per tile, spacing 0.84
+	//    down from y=1.9, selected tiles push +0.55 toward the camera. Union
+	//    with margin: x [-6.0, 0.9], y [-2.7, 3.2]. Anything entering that
+	//    column in FRONT of the bars' back plane is pushed to z = -0.6,
+	//    behind every bar face (z >= -0.25), so depth occlusion - not luck -
+	//    keeps the bars legible.
+	//  - FOOTER crystals + BACK/MUSIC orbs sit at y=-1.75, z=2.2, x within
+	//    +/-2.7 (+0.6 collider / label margin): padded x [-4.0, 4.0],
+	//    y [-3.0, -0.9]. Anything in front of z=1.6 there is pushed back to
+	//    1.6, behind the whole footer row.
+	// Pure struct math - allocation-free, safe for per-frame Tick calls.
+	public const float BarKeepMinX = -6.0f;
+	public const float BarKeepMaxX = 0.9f;
+	public const float BarKeepMinY = -2.7f;
+	public const float BarKeepMaxY = 3.2f;
+	public const float BarKeepZ = -0.6f;   // behind the bars' back plane
+
+	public const float FootKeepMinX = -4.0f;
+	public const float FootKeepMaxX = 4.0f;
+	public const float FootKeepMinY = -3.0f;
+	public const float FootKeepMaxY = -0.9f;
+	public const float FootKeepZ = 1.6f;   // behind the footer row at z=2.2
+
+	/// <summary>Pushes a world position out of the menu furniture keep-out:
+	/// inside the bar column in front of the bars -> z = BarKeepZ; inside the
+	/// footer band in front of the footer -> z = FootKeepZ. Where both apply
+	/// the stricter (bar) plane wins. Positions already behind either plane
+	/// pass through untouched, so static backdrop elements (toroidals at
+	/// z=-1, statues at z=-0.5, tunnel, water) are no-ops here.</summary>
+	public static Vector3 MenuKeepOut(Vector3 p)
+	{
+		float z = p.Z;
+		if (p.X >= FootKeepMinX && p.X <= FootKeepMaxX
+			&& p.Y >= FootKeepMinY && p.Y <= FootKeepMaxY
+			&& z > FootKeepZ)
+		{
+			z = FootKeepZ;
+		}
+		if (p.X >= BarKeepMinX && p.X <= BarKeepMaxX
+			&& p.Y >= BarKeepMinY && p.Y <= BarKeepMaxY
+			&& z > BarKeepZ)
+		{
+			z = BarKeepZ;
+		}
+		return z == p.Z ? p : new Vector3(p.X, p.Y, z);
+	}
+
 	/// <summary>Spring-damper slosh integrator for the liquid surface: the
 	/// surface leans against container acceleration, so bob, hover-lift and
 	/// clicks all slosh it. Verbatim port of MenuDemo.CrystalButton's tilt

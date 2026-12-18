@@ -187,7 +187,10 @@ public partial class BryceToroidal : Node3D
 		{
 			float x = Mathf.Sin(t * DriftSpeed + i * DriftPhaseStep) * DriftAmp;
 			float y = BaseY + Mathf.Sin(t * BobSpeed + i) * BobAmp;
-			_roots[i].Position = new Vector3(x, y, RootZ);
+			// Menu keep-out guard: RootZ=-1 already sits behind the bars'
+			// back plane, so this is a no-op today - it only fires if the
+			// drift constants ever move a bowl into the furniture column.
+			_roots[i].Position = BryceShapes.MenuKeepOut(new Vector3(x, y, RootZ));
 
 			// Slosh: feed the DRIFT axis (see class doc) into the verbatim
 			// spring-damper; the surface leans against container acceleration.

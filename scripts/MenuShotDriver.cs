@@ -144,6 +144,17 @@ public partial class MenuShotDriver : Node3D
 		Press(Key.Escape);
 		await Settle(2.8f);
 
+		// Owner-rule interop proof (BRYCE still ON here; toggled off later):
+		// (a) geometric - the toggle's collider must not intersect any menu
+		// furniture collider nor sit on any camera->furniture click ray
+		// (MenuDemo.Raycast has NO collision mask, so a stray Bryce body in
+		// front of a bar would silently eat the click); (b) functional - the
+		// full menu interaction sequence replayed through BOTH real input
+		// paths (keyboard nav + synthetic mouse clicks on the 3D colliders,
+		// mirroring captures 04/05/08-12), asserting the menu state actually
+		// changed at every step. Folded into the VERIFY gate via _interopOk.
+		await InteropProbe(demo, bryce);
+
 		// GUI routing probe: synthetic click on the DnB pad button (index 4,
 		// bottom center). If [PadDbg] fires, synthetic GUI input reaches the
 		// controls and the bug is real-mouse-specific; if not, the whole GUI
@@ -244,11 +255,13 @@ public partial class MenuShotDriver : Node3D
 
 		// Lock-in gate (DDT): every state we claimed to capture must exist and
 		// be a real frame, AND the behavioral asserts must have held - the
-		// toggle clicks flipped the layer (both ways) and the fps probe read
-		// >= 55. Godot's process exit code is unreliable here (benign
-		// teardown noise makes it non-zero even on clean runs), so the gate is
-		// the printed VERIFY PASS/FAIL marker.
-		bool ok = _toggleOk && _fpsOk;
+		// toggle clicks flipped the layer (both ways), the fps probe read
+		// >= 55, and the BRYCE-on interop probe (toggle clearance + full
+		// menu interaction through both input paths) passed. Godot's process
+		// exit code is unreliable here (benign teardown noise makes it
+		// non-zero even on clean runs), so the gate is the printed
+		// VERIFY PASS/FAIL marker.
+		bool ok = _toggleOk && _fpsOk && _interopOk;
 		foreach (var name in _shots)
 		{
 			var path = $"{OutDir}/{name}.png";
@@ -271,6 +284,235 @@ public partial class MenuShotDriver : Node3D
 	// run passes unchanged; a dead click or slow frame now FAILS the gate.
 	private bool _toggleOk = true;
 	private bool _fpsOk = true;
+
+	// Owner-rule interop gate (BRYCE must not interfere with menu function):
+	// set false by InteropProbe / AssertToggleClear on any failed assert.
+	private bool _interopOk = true;
+
+	// ------------------------------------------------------------------
+	// Interop probe (owner rule: "the BRYCE mode additions must not
+	// interfere with the visibility or function of the menu buttons").
+	//
+	// Function half: the menu's activation paths are keyboard
+	// (_UnhandledInput: arrows/WASD move, Enter/E activate, Esc back) and
+	// mouse (MenuDemo.Raycast -> DirectSpaceState.IntersectRay with
+	// CollideWithBodies and NO collision mask, so any physics body in front
+	// of a bar/crystal eats the click). The probe replays navigation through
+	// BOTH paths with BRYCE live and asserts the menu's own state changed -
+	// Tile3D.Focused / Index / LabelText and the tile-row count, i.e. the
+	// same state the 04/05/08-12 captures verify visually. Pixel-diffing was
+	// considered and rejected: with BRYCE on, orbs/slabs/fluids animate every
+	// frame, so idle-frame noise would swamp a selection-only change; node
+	// state is the deterministic equivalent of "the screen changed".
+	//
+	// Visibility half, geometric: AssertToggleClear proves BryceToggle's
+	// sphere never intersects a furniture collider and never sits on a
+	// camera->furniture-corner ray (the only BRYCE body; audit confirmed all
+	// other Bryce elements are MeshInstance3D-only). BryceShapes.MenuKeepOut
+	// keeps the moving ornaments/prisms out of the furniture screen column
+	// at render time; this assert covers the one collider BRYCE ships.
+	// ------------------------------------------------------------------
+
+	private async Task InteropProbe(Node demo, MenuBryce? bryce)
+	{
+		var cam = GetViewport().GetCamera3D();
+		var tilesNode = demo.GetNodeOrNull<MenuTiles3D>("World/TileAnchor/Tiles");
+		if (cam == null || tilesNode == null)
+		{
+			_interopOk = false;
+			GD.PrintErr("[MenuShotDriver] VERIFY FAIL: interop probe - camera/tiles node missing, menu function untested");
+			return;
+		}
+
+		// (a) Negative space: toggle collider clearance, enforced geometrically.
+		if (bryce?.Toggle != null) AssertToggleClear(bryce.Toggle, cam, tilesNode, demo);
+		else GD.PrintErr("[MenuShotDriver] interop: toggle missing - clearance assert skipped (toggle gate already failed)");
+
+		// (b1) Keyboard path: Down/Up move the selection, Enter-equivalent
+		// activation happens through the mouse step below.
+		Tile3D? f = tilesNode.Focused;
+		Expect(f != null && f.Index == 0 && f.LabelText == "NEW GAME",
+			$"main screen opens with NEW GAME focused (got '{f?.LabelText}' #{f?.Index})");
+		Press(Key.Down);
+		await Settle(0.3f);
+		f = tilesNode.Focused;
+		Expect(f != null && f.Index == 1, $"keyboard Down moves selection to LOAD GAME (got #{f?.Index})");
+		Press(Key.Up);
+		await Settle(0.3f);
+		f = tilesNode.Focused;
+		Expect(f != null && f.Index == 0, $"keyboard Up returns selection to NEW GAME (got #{f?.Index})");
+
+		// (b2) Mouse path on a bar's 3D collider: click NEW GAME at its
+		// projected center - the exact path a real cursor click takes, and
+		// the path a stray BRYCE collider would break first.
+		int mainCount = tilesNode.Tiles.Count;
+		Click(cam.UnprojectPosition(tilesNode.Tiles[0].GlobalPosition));
+		await Settle(2.8f);
+		// NewGame carries 5 rows too (same count as Main), so the row count
+		// can't prove entry - the focused row's label can: EASY is NewGame's
+		// first row, NEW GAME's is Main's.
+		Expect(tilesNode.Focused?.LabelText == "EASY" && tilesNode.Tiles.Count == mainCount,
+			$"mouse click on the NEW GAME bar enters its sub-screen (focused '{tilesNode.Focused?.LabelText}')");
+		await Shoot("bryce-08-functional");
+		int subIdx = tilesNode.Focused?.Index ?? -1;
+		Press(Key.Down);
+		await Settle(0.3f);
+		Expect(tilesNode.Focused != null && tilesNode.Focused.Index != subIdx,
+			"keyboard nav works inside the sub-screen with BRYCE on");
+		Press(Key.Escape);
+		await Settle(2.8f);
+		Expect(tilesNode.Tiles.Count == mainCount && tilesNode.Focused?.Index == 0,
+			"Escape returns to main with the selection reset");
+
+		// (b3) Footer crystal path: PREV/NEXT click the z=2.2 crystal row
+		// (world x -1.6 / +1.6 per MenuDemo.BuildCrystalFooter spacing).
+		Node3D? next = FindFooterCrystal(demo, 1.6f);
+		Node3D? prev = FindFooterCrystal(demo, -1.6f);
+		if (next == null || prev == null)
+		{
+			_interopOk = false;
+			GD.PrintErr("[MenuShotDriver] VERIFY FAIL: interop - footer crystal row not found, PREV/NEXT path untested");
+			return;
+		}
+		Click(cam.UnprojectPosition(next.GlobalPosition));
+		await Settle(0.3f);
+		Expect(tilesNode.Focused?.Index == 1, $"NEXT crystal moves selection down (got #{tilesNode.Focused?.Index})");
+		Click(cam.UnprojectPosition(prev.GlobalPosition));
+		await Settle(0.3f);
+		Expect(tilesNode.Focused?.Index == 0, $"PREV crystal moves selection up (got #{tilesNode.Focused?.Index})");
+	}
+
+	private void Expect(bool ok, string what)
+	{
+		if (ok) GD.Print($"[MenuShotDriver] interop ok: {what}");
+		else
+		{
+			_interopOk = false;
+			GD.PrintErr($"[MenuShotDriver] VERIFY FAIL: interop - {what}");
+		}
+	}
+
+	/// <summary>Locates a footer CrystalButton by its world x (MenuDemo's
+	/// private nested class is unreachable by type, and it sets no node name;
+	/// the x slot is fixed by the frozen BuildCrystalFooter layout).</summary>
+	private static Node3D? FindFooterCrystal(Node demo, float x)
+	{
+		foreach (Node c in demo.GetChildren())
+		{
+			if (c is Node3D n && n.GlobalPosition.DistanceTo(new Vector3(x, -1.75f, 2.2f)) < 0.05f)
+				return n;
+		}
+		return null;
+	}
+
+	/// <summary>Geometric negative-space assert for the one BRYCE collider:
+	/// BryceToggle's sphere must (1) not intersect any menu furniture
+	/// collider (bar boxes + footer crystal/orb spheres) and (2) not sit on
+	/// any camera->furniture ray (corner rays for boxes, center ray for
+	/// spheres) - MenuDemo.Raycast is unmasked, so a ray clipped by the
+	/// toggle sphere would die silently instead of activating the furniture.
+	/// Prints the worst-case margin; any violation flips _interopOk.</summary>
+	private void AssertToggleClear(BryceToggle toggle, Camera3D cam, MenuTiles3D tiles, Node demo)
+	{
+		float toggleR = 0.45f;
+		foreach (Node c in toggle.GetChildren())
+		{
+			if (c is CollisionShape3D cs && cs.Shape is SphereShape3D sp) { toggleR = sp.Radius; break; }
+		}
+		Vector3 tc = toggle.GlobalPosition;
+		Vector3 camPos = cam.GlobalPosition;
+
+		float worstMargin = float.MaxValue;
+		string worstWhat = "";
+
+		// Bar tiles: axis-aligned boxes (tiles never rotate); extents read
+		// from the live collider shapes, not hardcoded constants.
+		foreach (Tile3D tile in tiles.Tiles)
+		{
+			foreach (Node c in tile.GetChildren())
+			{
+				if (c is not CollisionShape3D cs || cs.Shape is not BoxShape3D box) continue;
+				// World AABB from the collider's live transform (handles any
+				// scale/rotation; tiles are axis-aligned today either way).
+				Transform3D xt = cs.GlobalTransform;
+				Vector3 lh = box.Size * 0.5f;
+				Vector3 wMin = new(float.MaxValue, float.MaxValue, float.MaxValue);
+				Vector3 wMax = new(float.MinValue, float.MinValue, float.MinValue);
+				for (int i = 0; i < 8; i++)
+				{
+					Vector3 w = xt * new Vector3(
+						(i & 1) == 0 ? -lh.X : lh.X,
+						(i & 2) == 0 ? -lh.Y : lh.Y,
+						(i & 4) == 0 ? -lh.Z : lh.Z);
+					wMin = new Vector3(Mathf.Min(wMin.X, w.X), Mathf.Min(wMin.Y, w.Y), Mathf.Min(wMin.Z, w.Z));
+					wMax = new Vector3(Mathf.Max(wMax.X, w.X), Mathf.Max(wMax.Y, w.Y), Mathf.Max(wMax.Z, w.Z));
+				}
+				Vector3 center = (wMin + wMax) * 0.5f;
+				Vector3 half = (wMax - wMin) * 0.5f;
+				float margin = SphereBoxMargin(tc, toggleR, center, half);
+				if (margin < worstMargin) { worstMargin = margin; worstWhat = $"bar '{tile.LabelText}' overlap"; }
+				Expect(margin > 0f, $"toggle sphere clear of bar '{tile.LabelText}' collider (margin {margin:F2})");
+				// Click-ray intercept: worst of the 8 corners + the center.
+				float rayMargin = float.MaxValue;
+				for (int i = 0; i < 9; i++)
+				{
+					Vector3 pt = i == 8 ? center : new Vector3(
+						(i & 1) == 0 ? wMin.X : wMax.X,
+						(i & 2) == 0 ? wMin.Y : wMax.Y,
+						(i & 4) == 0 ? wMin.Z : wMax.Z);
+					rayMargin = Mathf.Min(rayMargin, PointSegmentDist(camPos, pt, tc) - toggleR);
+				}
+				if (rayMargin < worstMargin) { worstMargin = rayMargin; worstWhat = $"ray to bar '{tile.LabelText}'"; }
+				Expect(rayMargin > 0.05f, $"camera->bar '{tile.LabelText}' rays miss toggle (margin {rayMargin:F2})");
+			}
+		}
+
+		// Footer crystals + BACK/MUSIC orbs: spheres under the MenuDemo root.
+		foreach (Node c in demo.GetChildren())
+		{
+			if (c is not Node3D n || n.GetType().Name != "CrystalButton" && n.GetType().Name != "Orb") continue;
+			float r = 0.5f;
+			foreach (Node cc in n.GetChildren())
+			{
+				if (cc is CollisionShape3D cs && cs.Shape is SphereShape3D sp)
+				{
+					// Uniform scale from the basis column length (no
+					// GetScale in this binding); orbs are scaled 0.6.
+					float s = n.GlobalTransform.Basis.X.Length();
+					r = sp.Radius * Mathf.Max(s, 0.01f);
+					break;
+				}
+			}
+			float margin = (tc - n.GlobalPosition).Length() - toggleR - r;
+			if (margin < worstMargin) { worstMargin = margin; worstWhat = $"{n.GetType().Name} overlap"; }
+			Expect(margin > 0f, $"toggle sphere clear of footer '{n.GetType().Name}' (margin {margin:F2})");
+			float rayMargin = PointSegmentDist(camPos, n.GlobalPosition, tc) - toggleR;
+			if (rayMargin < worstMargin) { worstMargin = rayMargin; worstWhat = $"ray to footer {n.GetType().Name}"; }
+			Expect(rayMargin > 0.05f, $"camera->footer '{n.GetType().Name}' ray misses toggle (margin {rayMargin:F2})");
+		}
+
+		GD.Print($"[MenuShotDriver] toggle clearance worst margin {worstMargin:F2} ({worstWhat})");
+	}
+
+	/// <summary>Signed distance between a sphere and an axis-aligned box
+	/// (negative = intersection).</summary>
+	private static float SphereBoxMargin(Vector3 sphereC, float sphereR, Vector3 boxC, Vector3 boxHalf)
+	{
+		Vector3 closest = new(
+			Mathf.Clamp(sphereC.X, boxC.X - boxHalf.X, boxC.X + boxHalf.X),
+			Mathf.Clamp(sphereC.Y, boxC.Y - boxHalf.Y, boxC.Y + boxHalf.Y),
+			Mathf.Clamp(sphereC.Z, boxC.Z - boxHalf.Z, boxC.Z + boxHalf.Z));
+		return (sphereC - closest).Length() - sphereR;
+	}
+
+	/// <summary>Distance from point p to the segment a-b.</summary>
+	private static float PointSegmentDist(Vector3 a, Vector3 b, Vector3 p)
+	{
+		Vector3 ab = b - a;
+		float len2 = ab.LengthSquared();
+		float t = len2 > 0f ? Mathf.Clamp((p - a).Dot(ab) / len2, 0f, 1f) : 0f;
+		return (a + ab * t - p).Length();
+	}
 
 	private async Task Settle(float seconds) =>
 		await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);

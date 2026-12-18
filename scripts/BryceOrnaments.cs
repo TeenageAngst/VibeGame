@@ -230,8 +230,13 @@ public partial class BryceOrnaments : Node3D
 		for (int i = 0; i < OrbCount; i++)
 		{
 			float a = _orbPhase[i] + _orbSpeed[i] * t;
-			_orbRoots[i].Position = _orbTilt[i] *
-				new Vector3(Mathf.Cos(a) * _orbRadius[i], 0f, Mathf.Sin(a) * _orbRadius[i]);
+			// Menu keep-out (owner rule): orbits sweep z +/-4.6 through the
+			// bars' world column; anything in front of the bar plane there is
+			// pushed behind it, so the bars stay legible by depth occlusion
+			// while the orbit keeps its full radius elsewhere. Struct math,
+			// no allocations.
+			_orbRoots[i].Position = BryceShapes.MenuKeepOut(_orbTilt[i] *
+				new Vector3(Mathf.Cos(a) * _orbRadius[i], 0f, Mathf.Sin(a) * _orbRadius[i]));
 
 			Color shifted = Color.FromHsv(Mathf.PosMod(h + i * OrbHueStep, 1f), s, v);
 			_gelMats[i].AlbedoColor = new Color(shifted.R, shifted.G, shifted.B, GelAlpha);
@@ -239,15 +244,25 @@ public partial class BryceOrnaments : Node3D
 		}
 
 		// Staircase: group spin about Y + per-slab bob around the stored
-		// base y (slab-local offset, brief).
+		// base y (slab-local offset, brief). Slab positions are clamped in
+		// WORLD space (the spinning root rotates them): the spiral ring
+		// reaches z +/-2.2, so front slabs crossing the bars' column get
+		// pushed behind the bar plane via the root's affine inverse. Struct
+		// math only - Basis/Transform ops, no per-frame allocations.
 		_stairRoot.Rotation = new Vector3(0f, StairSpin * t, 0f);
+		// Local Transform (not GlobalTransform: that propagates on tree
+		// notification and can read stale mid-frame). The ancestor chain
+		// (MenuWorld/MenuBryce/LayerRoot/BryceOrnaments) is all identity at
+		// the origin, so local == world here.
+		Transform3D stairXform = _stairRoot.Transform;
 		for (int i = 0; i < SlabCount; i++)
 		{
 			Vector3 p = _slabBase[i];
-			_slabs[i].Position = new Vector3(
+			Vector3 world = stairXform * new Vector3(
 				p.X,
 				p.Y + Mathf.Sin(t * BobSpeed + i * BobPhase) * BobAmp,
 				p.Z);
+			_slabs[i].Position = stairXform.AffineInverse() * BryceShapes.MenuKeepOut(world);
 		}
 	}
 }

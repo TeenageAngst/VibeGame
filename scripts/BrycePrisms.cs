@@ -203,10 +203,13 @@ public partial class BrycePrisms : Node3D
 		for (int i = 0; i < Count; i++)
 		{
 			Vector3 c = _center[i], amp = _amp[i], f = _freq[i], p = _phase[i];
-			_solids[i].GlobalPosition = new Vector3(
+			// Menu keep-out (owner rule): the Lissajous field reaches z +6,
+			// so solids drifting through the bars'/footer's screen column in
+			// front of those planes are pushed behind them. Struct math.
+			_solids[i].GlobalPosition = BryceShapes.MenuKeepOut(new Vector3(
 				c.X + amp.X * Mathf.Sin(t * f.X + p.X),
 				c.Y + amp.Y * Mathf.Sin(t * f.Y + p.Y),
-				c.Z + amp.Z * Mathf.Cos(t * f.Z + p.Z));
+				c.Z + amp.Z * Mathf.Cos(t * f.Z + p.Z)));
 
 			Vector3 ax = _rotAxis[i];
 			float ang = _rotSpeed[i] * t;
