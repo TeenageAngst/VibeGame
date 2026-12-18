@@ -1,9 +1,10 @@
 using Godot;
 
 /// <summary>
-/// BRYCE mirror water: the layer's first element. A 40x40 Gerstner-swell
+/// BRYCE mirror water: the layer's first element. A 120x40 Gerstner-swell
 /// plane floats 0.01 above the y=-3.35 checker floor so the checker hides
-/// underneath.
+/// underneath (the open-air vista pass widened it 40 -> 120 in X so the
+/// sea meets the horizon with no side edge anywhere in the frustum).
 ///
 /// Owner complaint round ("Where's the water?"): the first cut's swells
 /// (pitches 0.9/1.7/2.6, amps 0.06/0.035/0.02, max slope ~0.17) and its
@@ -53,21 +54,26 @@ public partial class BryceWater : Node3D
 		{
 			Name = "Surface",
 			// PlaneMesh lies flat in XZ already (normal +Y) - no rotation
-			// needed. 200x200 subdivisions: the shortest wavelength is
-			// 2pi/5.2 ~= 1.2 units, so ~6 verts per wavelength keep the
-			// crests smooth (80k tris, trivial on a 3070 Ti).
+			// needed. 600x200 subdivisions over 120x40: cell 0.2 on both
+			// axes, so the shortest wavelength (2pi/5.2 ~= 1.2 units) still
+			// gets ~6 verts per wavelength and the crests stay smooth
+			// (240k tris, trivial on a 3070 Ti even under the probe's
+			// six capture passes).
 			Mesh = new PlaneMesh
 			{
-				Size = new Vector2(40f, 40f),
-				SubdivideWidth = 200,
+				Size = new Vector2(120f, 40f),
+				SubdivideWidth = 600,
 				SubdivideDepth = 200,
 			},
 			MaterialOverride = WaterMat,
 		});
 		// 0.01 above the y=-3.35 checker floor (same anti-z-fight trick as
 		// the mountain bases) and centered on the floor's z=-6: the far edge
-		// then lands past the fog end (fully fogged, no visible plane edge)
-		// and the near edge sits behind the camera.
+		// then lands past the fog end (fully fogged, no visible plane edge),
+		// the near edge sits behind the camera, and the X extent (was 40,
+		// now 120) pushes the side edges to x +/-60 - a point that far out
+		// only enters the frustum at depth >= ~65 while the plane's deepest
+		// point sits at depth ~35, so no side edge can ever be seen.
 		Position = new Vector3(0f, -3.34f, -6f);
 	}
 

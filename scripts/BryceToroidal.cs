@@ -268,6 +268,11 @@ public partial class BryceToroidal : Node3D
 			Mathf.Lerp(1.00f, Accent.B, 0.22f));
 		_styleMat.SetShaderParameter("accent_tint", new Vector3(Accent.R, Accent.G, Accent.B));
 
+		// Loop-invariant: the bowl tint depends only on the live accent, so
+		// compute it once per Tick instead of six times (hoisted out of the
+		// loop; struct math, still allocation-free).
+		Vector3 bowlAccent = BowlTint(Accent);
+
 		for (int i = 0; i < Count; i++)
 		{
 			Vector3 zone = ShowZones[i];
@@ -291,9 +296,9 @@ public partial class BryceToroidal : Node3D
 			}
 
 			// Fluid uniforms: shared clock, gained tilt, and the DEEP-WATER
-			// bowl tint (see BowlTint). Pass-as-is vector writes; materials
-			// are per-toroidal because the tilt differs.
-			Vector3 bowlAccent = BowlTint(Accent);
+			// bowl tint (see BowlTint, hoisted above the loop). Pass-as-is
+			// vector writes; materials are per-toroidal because the tilt
+			// differs.
 			_bowlMats[i].SetShaderParameter("time", t);
 			_bowlMats[i].SetShaderParameter("accent", bowlAccent);
 			_bowlMats[i].SetShaderParameter("tilt", Mathf.Clamp(_slosh[i]!.Tilt * TiltGain, -TiltPushClamp, TiltPushClamp));

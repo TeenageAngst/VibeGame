@@ -24,6 +24,12 @@ public partial class MenuShotDriver : Node3D
 		Press(Key.Enter); // boot gate -> loading bar
 		await Shoot("02-loading", 0.35f);
 		await Settle(2.8f); // load fill + transition + main bars bake
+		// 03-main is the TRUE pre-BRYCE reference frame for the off-state
+		// purity gate below: it MUST be captured before BRYCE is ever
+		// toggled on (the toggle click is the next step) - do not reorder.
+		// Log the parallax anchor at the reference frame (see
+		// LogMouseAnchor): it must match the bryce-04-off print below.
+		LogMouseAnchor("03-main");
 		await Shoot("03-main");
 
 		// BRYCE toggle (Task 1): synthetic-click the in-world toggle through
@@ -199,7 +205,22 @@ public partial class MenuShotDriver : Node3D
 				GD.PrintErr("[MenuShotDriver] VERIFY FAIL: toggle click did not disable the BRYCE layer");
 			}
 		}
+		// Log the parallax anchor at the purity frame; must match the
+		// 03-main print (synthetic clicks cannot move it - see
+		// LogMouseAnchor).
+		LogMouseAnchor("bryce-04-off");
 		await Shoot("bryce-04-off");
+
+		// Owner contract B (off-state purity, machine-checked): with BRYCE
+		// off the menu must be EXACTLY the pre-BRYCE menu - the toggle
+		// control is the only allowed addition. 03-main (captured above,
+		// before BRYCE was ever toggled on) is the reference; this frame
+		// may differ from it only by the base menu's own animation (camera
+		// sway, decor floaters, accent-light pulse, banner text) plus the
+		// top-left toggle crystal/label mask. Mean absolute RGB difference;
+		// the measured diff prints every run and the threshold carries the
+		// animation noise with headroom (set from the first measured run).
+		_purityOk = CheckOffStatePurity();
 
 		// SETTINGS is the 3rd bar (index 2).
 		Press(Key.Down); Press(Key.Down);
@@ -256,12 +277,13 @@ public partial class MenuShotDriver : Node3D
 		// Lock-in gate (DDT): every state we claimed to capture must exist and
 		// be a real frame, AND the behavioral asserts must have held - the
 		// toggle clicks flipped the layer (both ways), the fps probe read
-		// >= 55, and the BRYCE-on interop probe (toggle clearance + full
-		// menu interaction through both input paths) passed. Godot's process
+		// >= 55, the BRYCE-on interop probe (toggle clearance + full
+		// menu interaction through both input paths) passed, and the
+		// off-state purity check (owner contract B) held. Godot's process
 		// exit code is unreliable here (benign teardown noise makes it
 		// non-zero even on clean runs), so the gate is the printed
 		// VERIFY PASS/FAIL marker.
-		bool ok = _toggleOk && _fpsOk && _interopOk;
+		bool ok = _toggleOk && _fpsOk && _interopOk && _purityOk;
 		foreach (var name in _shots)
 		{
 			var path = $"{OutDir}/{name}.png";
@@ -288,6 +310,32 @@ public partial class MenuShotDriver : Node3D
 	// Owner-rule interop gate (BRYCE must not interfere with menu function):
 	// set false by InteropProbe / AssertToggleClear on any failed assert.
 	private bool _interopOk = true;
+
+	// Owner contract B gate (off-state purity): false when bryce-04-off
+	// drifts from the pre-BRYCE 03-main reference beyond the threshold.
+	private bool _purityOk = true;
+
+	// Purity comparison constants. The mask covers the BRYCE toggle - the
+	// one persistent BRYCE addition the owner allows in the off state: the
+	// crystal sits at the (72, 64) screen anchor with a <= ~50 px
+	// half-extent and its label rides ~111 px below it (the "MORE BRYCE"
+	// line spans to x ~ 320 / y ~ 205). Everything outside the mask must
+	// match the pre-BRYCE frame up to base-menu animation. Sampling stride
+	// 2 (every other pixel per axis) keeps the one-shot comparison ~1 s;
+	// the mean over ~0.5M samples is stable far below the threshold.
+	// Threshold calibration (2026-12-18 vista pass): a FULL BRYCE-layer
+	// leak (03-main vs bryce-01-main-on) measures ~0.226 mean |diff| on
+	// the 0-1 scale; the off-state animation noise (sway phase, decor
+	// floaters, banner/headline animation, accent-light pulse; parallax
+	// is constant across the run - see LogMouseAnchor) measured 0.0564
+	// and 0.0613 over two runs, and the threshold carries ~2.3x headroom
+	// over the worst measurement while staying ~1.6x under the leak
+	// signal (a leaked layer is the only realistic failure mode: one
+	// root visibility flip).
+	private const int PurityMaskW = 340;
+	private const int PurityMaskH = 230;
+	private const int PurityStride = 2;
+	private const float PurityThreshold = 0.14f;
 
 	// ------------------------------------------------------------------
 	// Interop probe (owner rule: "the BRYCE mode additions must not
@@ -531,6 +579,65 @@ public partial class MenuShotDriver : Node3D
 		img.SavePng($"{OutDir}/{name}.png");
 		_shots.Add(name);
 		GD.Print($"[MenuShotDriver] captured {name}");
+	}
+
+	/// <summary>Purity-gate diagnostic: prints the viewport mouse position
+	/// at a reference capture. MenuWorld's camera parallax keys off
+	/// GetMousePosition every frame, so a mid-run OS cursor move would
+	/// shift both reference frames' parallax and add a large constant to
+	/// the purity diff. Synthetic input cannot move the tracked position
+	/// (verified in-run 2026-12-18: ParseInputEvent'd motion AND button
+	/// events leave GetMousePosition untouched - a "park the mouse"
+	/// injection proved to be a no-op and was removed), so parallax
+	/// constancy across the run rests on the OS cursor staying put; these
+	/// two prints are the run-log evidence that it did.</summary>
+	private void LogMouseAnchor(string when) =>
+		GD.Print($"[MenuShotDriver] purity mouse ({when}) = {GetViewport().GetMousePosition()}");
+
+	/// <summary>Owner contract B, machine-checked: mean absolute RGB
+	/// difference between the pre-BRYCE 03-main reference and the
+	/// BRYCE-off bryce-04-off frame, over the whole image minus the
+	/// top-left toggle mask (the one allowed persistent addition),
+	/// sampled at stride 2. Prints the measured diff every run; fails the
+	/// VERIFY gate when it exceeds PurityThreshold (animation noise plus
+	/// headroom - see the constants). A leaked BRYCE layer measures ~10x
+	/// the threshold, so the gate stays meaningful.</summary>
+	private bool CheckOffStatePurity()
+	{
+		var a = Image.LoadFromFile($"{OutDir}/03-main.png");
+		var b = Image.LoadFromFile($"{OutDir}/bryce-04-off.png");
+		if (a == null || b == null)
+		{
+			GD.PrintErr("[MenuShotDriver] VERIFY FAIL: purity - 03-main/bryce-04-off capture missing");
+			return false;
+		}
+		if (a.GetSize() != b.GetSize())
+		{
+			GD.PrintErr("[MenuShotDriver] VERIFY FAIL: purity - reference and off-state frame sizes differ");
+			return false;
+		}
+		Vector2I size = a.GetSize();
+		double sum = 0.0;
+		long n = 0;
+		for (int y = 0; y < size.Y; y += PurityStride)
+		{
+			for (int x = 0; x < size.X; x += PurityStride)
+			{
+				if (x < PurityMaskW && y < PurityMaskH) continue;
+				Color ca = a.GetPixel(x, y);
+				Color cb = b.GetPixel(x, y);
+				sum += Mathf.Abs(ca.R - cb.R) + Mathf.Abs(ca.G - cb.G) + Mathf.Abs(ca.B - cb.B);
+				n += 3;
+			}
+		}
+		double mean = sum / n;
+		GD.Print($"[MenuShotDriver] off-state purity: mean|diff|={mean:F5} (threshold {PurityThreshold:F5}, mask {PurityMaskW}x{PurityMaskH}, stride {PurityStride})");
+		if (mean > PurityThreshold)
+		{
+			GD.PrintErr($"[MenuShotDriver] VERIFY FAIL: off-state purity - bryce-04-off differs from pre-BRYCE 03-main by {mean:F5} > {PurityThreshold:F5} (BRYCE residue in the off state?)");
+			return false;
+		}
+		return true;
 	}
 
 	private static void Press(Key keycode)

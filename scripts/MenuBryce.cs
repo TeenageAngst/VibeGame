@@ -27,7 +27,7 @@ public partial class MenuBryce : Node3D
 	private BryceColumns _columns = null!; // Task 3: marble colonnade
 	private BryceOrnaments _ornaments = null!; // Task 4: orbs + crystal staircase
 	private BryceToroidal _toroidal = null!; // Task 5: hovering slosh-bowl toroidals
-	private BryceGrids _grids = null!;       // Wave B: wireframe grid + tunnel
+	private BryceGrids _grids = null!;       // Wave B: wireframe grid horizon
 	private BrycePrisms _prisms = null!;     // Wave B: revolving prism field
 	private BryceStatues _statues = null!;   // Wave B: SMK marble statues
 	private ColorRect _fade = null!; // full-screen accent wipe
@@ -102,7 +102,7 @@ public partial class MenuBryce : Node3D
 		_toroidal = new BryceToroidal { Name = "Toroidal" };
 		_root.AddChild(_toroidal);
 
-		// Wave B: the swarm shapes - wireframe grid + recycled tunnel and the
+		// Wave B: the swarm shapes - the wireframe grid horizon and the
 		// revolving prism field - plus the SMK marble statues framing the
 		// staircase, all under the same root (enabled-visibility).
 		_grids = new BryceGrids { Name = "Grids" };
@@ -260,7 +260,7 @@ public partial class MenuBryce : Node3D
 			_toroidal.Accent = Accent;
 			_toroidal.Tick((float)Time.GetTicksMsec() / 1000f);
 
-			// Wave B: grid + tunnel and the prism field tick on the same
+			// Wave B: the grid horizon and the prism field tick on the same
 			// clock. Both Ticks are allocation-free (struct transform writes
 			// + string-keyed uniform pushes); the prisms' Accent setter
 			// change-guards, so per-frame cost is a compare unless the
