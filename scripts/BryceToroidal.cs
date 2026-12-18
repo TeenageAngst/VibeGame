@@ -11,11 +11,14 @@ using Godot;
 /// x = sin(t*0.35 + i*2.1) * 1.6, y = 0.6 + sin(t*0.9 + i) * 0.15, on a
 /// fixed z behind the menu bars. The shell is one shared TorusMesh
 /// (inner 0.5, outer 0.72 - the MenuDemo chrome-ring proportions) under one
-/// shared OPAQUE fake-chrome material (BryceShapes.ChromeShaderCode: env-
-/// reflection sky ramp + sun glint + fresnel rim - the chrome treatment
-/// pass replaced the old alpha-0.5 ghost ring, which never read as metal).
-/// Opaque means default depth write, and the water/bowl stack still can't
-/// blend-order-swap: the bowl blends over an opaque depth-writing shell.
+/// shared OPAQUE real-mirror material (shaded StandardMaterial3D, Metallic 1
+/// / Roughness 0.06 - the engine IBL on it samples MenuBryce's live
+/// ReflectionProbe; the mirror-chrome upgrade replaced the fake-chrome env
+/// shader, which only ever painted a sky ramp) plus a 1.03x inline
+/// ChromeShaderCode style veil (ramp + sun + accent + fresnel + dither, low
+/// alpha) over it. Opaque means default depth write, and the water/bowl
+/// stack still can't blend-order-swap: the bowl blends over the opaque
+/// depth-writing mirror shell (and over the depth-draw-never veil).
 /// The bowl is the shared ConeMesh(0.45, 0.3) rotated
 /// tip-down, carrying the FluidShaderCode with fillUp=0 so the liquid pools
 /// at the tip end - the bottom of the inverted bowl - and a per-toroidal
@@ -101,9 +104,16 @@ public partial class BryceToroidal : Node3D
 	private Mesh _torusMesh = null!;
 	private Mesh _bowlMesh = null!;
 
-	// Shared chrome shell material (the shell has no per-toroidal variation):
-	// opaque fake-chrome env shader, one instance across all six.
-	private ShaderMaterial _shellMat = null!;
+	// Shared mirror-chrome pair (the rings have no per-toroidal variation):
+	// _shellMat is the OPAQUE mirror core - shaded StandardMaterial3D
+	// (Metallic 1 / Roughness 0.06) whose engine IBL samples MenuBryce's
+	// live ReflectionProbe (Godot 4.7 feeds probes only through the
+	// standard-material path). _styleMat is the inline ChromeShaderCode
+	// veil (ramp + sun + accent + fresnel + dither, low alpha,
+	// depth_draw_never) on a 1.03x shell node over each ring. One instance
+	// of each across all six.
+	private StandardMaterial3D _shellMat = null!;
+	private ShaderMaterial _styleMat = null!;
 
 	// Per-toroidal state: drift root + own fluid material (each bowl's tilt
 	// uniform differs) + own SloshSim (lazily seeded on first Tick so the
@@ -125,12 +135,22 @@ public partial class BryceToroidal : Node3D
 		_bowlMesh = BryceShapes.ConeMesh(0.45f, 0.3f);
 
 		// ---- Shared materials ------------------------------------------------
-		// Chrome shell: the shared fake-chrome env shader (BryceShapes),
-		// OPAQUE (no Transparency, default depth write) - real metal reads
-		// only with nothing blending over it. The bowl keeps its own
-		// transparent fluid material and the +z sort bias; an opaque shell
-		// depth-writes, so the bowl can never blend-order-swap against it.
-		_shellMat = new ShaderMaterial { Shader = new Shader { Code = BryceShapes.ChromeShaderCode } };
+		// Mirror chrome (owner decision "Upgrade to real mirrors"): the ring
+		// is an OPAQUE shaded StandardMaterial3D - Metallic 1 / Roughness
+		// 0.06 - whose engine IBL samples the layer's live ReflectionProbe
+		// (no Transparency, default depth write: real metal reads only with
+		// nothing blending over it, and the bowl can never blend-order-swap
+		// against a depth-writing opaque). The style veil (_styleMat, inline
+		// ChromeShaderCode, low alpha, depth_draw_never) rides a 1.03x shell
+		// node over the ring; its +0 sort bias is the root's own, and the
+		// bowl's +0.05 bias keeps the bowl last in the transparent pass.
+		_shellMat = new StandardMaterial3D
+		{
+			Metallic = 1.0f,
+			Roughness = 0.06f,
+			AlbedoColor = new Color(0.85f, 0.92f, 1.0f),
+		};
+		_styleMat = new ShaderMaterial { Shader = new Shader { Code = BryceShapes.ChromeShaderCode } };
 
 		for (int i = 0; i < Count; i++)
 		{
@@ -138,14 +158,24 @@ public partial class BryceToroidal : Node3D
 			_roots[i] = root;
 			AddChild(root);
 
-			// Shell: shared mesh + shared material, centered on the root,
-			// tilted toward the camera (FaceTilt).
+			// Shell: shared mesh + shared mirror material, centered on the
+			// root, tilted toward the camera (FaceTilt). The style veil is a
+			// 1.03x node over it with the same tilt; both ride the root's
+			// drift, so no per-frame sync is needed.
 			root.AddChild(new MeshInstance3D
 			{
 				Name = "Shell",
 				Mesh = _torusMesh,
 				MaterialOverride = _shellMat,
 				Rotation = new Vector3(FaceTilt, 0f, 0f),
+			});
+			root.AddChild(new MeshInstance3D
+			{
+				Name = "StyleShell",
+				Mesh = _torusMesh,
+				MaterialOverride = _styleMat,
+				Rotation = new Vector3(FaceTilt, 0f, 0f),
+				Scale = Vector3.One * 1.03f,
 			});
 
 			// Bowl: shared cone mesh, inverted (tip down) then tilted with
@@ -183,10 +213,15 @@ public partial class BryceToroidal : Node3D
 		_haveLastT = true;
 		if (dt <= 0f) dt = 1f / 60f;
 
-		// Chrome shell: retint the shared env shader's accent streak /
-		// fresnel rim with the live accent (pass-as-is, CrystalButton
-		// precedent). One push - the material is shared by all six shells.
-		_shellMat.SetShaderParameter("accent_tint", new Vector3(Accent.R, Accent.G, Accent.B));
+		// Mirror chrome: tint the metallic albedo (the rings' reflection
+		// color) and the style veil's accent streak / fresnel rim with the
+		// live accent (pass-as-is, CrystalButton precedent). Struct Color /
+		// uniform writes only; materials are shared by all six rings.
+		_shellMat.AlbedoColor = new Color(
+			Mathf.Lerp(0.85f, Accent.R, 0.22f),
+			Mathf.Lerp(0.92f, Accent.G, 0.22f),
+			Mathf.Lerp(1.00f, Accent.B, 0.22f));
+		_styleMat.SetShaderParameter("accent_tint", new Vector3(Accent.R, Accent.G, Accent.B));
 
 		for (int i = 0; i < Count; i++)
 		{

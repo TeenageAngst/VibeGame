@@ -9,9 +9,10 @@ using Godot;
 /// of i*0.4 rad, at speed 0.25 + i*0.05 and phase i*0.9 (brief). Every orb
 /// is the same three-piece stack: a gel sphere (r=0.3, unshaded alpha 0.75
 /// after the chrome treatment pass - was 0.9, which buried the core), a
-/// fake-chrome core (r=0.19 - enlarged from 0.12, which never read;
-/// OPAQUE BryceShapes.ChromeShaderCode env reflection, so it renders in the
-/// opaque pass and shows through the gel), and a 1.4
+/// real-mirror chrome core (r=0.19 - enlarged from 0.12, which never read;
+/// OPAQUE shaded StandardMaterial3D Metallic 1 / Roughness 0.06 whose
+/// engine IBL samples MenuBryce's live ReflectionProbe, so it renders in
+/// the opaque pass and shows through the gel), and a 1.4
 /// halo quad carrying the shared radial-glow texture. The gel/halo colors
 /// are the live MenuBryce Accent hue-rotated by i*0.13 per orb via
 /// Color.ToHsv/FromHsv - full-strength accent value/saturation, so the
@@ -34,8 +35,9 @@ using Godot;
 /// centers vs 0.7 slab width) stay open at every height.
 ///
 /// CHROME BALLS (chrome treatment pass, front 3): seven free-floating
-/// fake-chrome spheres (r 0.25-0.5, one shared unit-sphere mesh scaled per
-/// instance, the SAME shared chrome material as the orb cores) drifting and
+/// real-mirror spheres (r 0.25-0.5, one shared unit-sphere mesh scaled per
+/// instance; the SAME shared mirror material as the orb cores, plus a 1.04x
+/// inline ChromeShaderCode style-shell node per ball) drifting and
 /// bobbing in the scene's empty zones - right half of the screen, above the
 /// tunnel mouth, flanking the right statue. Every position passes through
 /// BryceShapes.MenuKeepOut in Tick, so no ball can ever cover the menu bars
@@ -117,10 +119,19 @@ public partial class BryceOrnaments : Node3D
 	private ArrayMesh _quartzMesh = null!;  // BryceShapes.QuartzMesh(0.35, 0.5), all 32 slabs
 	private Mesh _ballMesh = null!;         // unit sphere r=1, all chrome balls (scaled per instance)
 
-	// Shared materials: fake-chrome env shader for the orb cores AND the
-	// free-floating chrome balls (one instance, pushed once per Tick) + the
-	// fluid crystal fill.
-	private ShaderMaterial _coreMat = null!;
+	// Shared materials: the mirror-chrome pair (owner decision "Upgrade to
+	// real mirrors"). _mirrorMat is the OPAQUE core every chrome family
+	// shares: a shaded StandardMaterial3D (Metallic 1 / Roughness 0.06)
+	// whose engine IBL samples MenuBryce's live ReflectionProbe - Godot 4.7
+	// feeds probes ONLY through the standard-material path (reflection_
+	// process), so the real reflection rides here. _shellMat is the inline
+	// ChromeShaderCode style veil (painted ramp + sun + accent streak +
+	// fresnel rim + dither at low alpha) blended over the mirror; it
+	// carries no sampler (a custom ShaderMaterial cannot see the probe -
+	// see BryceShapes.ChromeShaderCode doc). One instance of each covers
+	// cores AND free balls AND (via BryceToroidal's own pair) the rings.
+	private StandardMaterial3D _mirrorMat = null!;
+	private ShaderMaterial _shellMat = null!;
 	private ShaderMaterial _fluidMat = null!;
 
 	// Per-orb state: root holder + precomputed orbit parameters + the
@@ -140,8 +151,12 @@ public partial class BryceOrnaments : Node3D
 	private readonly Vector3[] _slabBase = new Vector3[SlabCount];
 
 	// Per-ball state: the drifting instance (shared mesh, per-instance scale
-	// = BallRadius) and its drift phase (index-derived, precomputed).
+	// = BallRadius) and its drift phase (index-derived, precomputed). The
+	// mirror-chrome upgrade added a style-shell node per ball (same mesh at
+	// 1.04x, ChromeShaderCode veil over the mirror core); both share the
+	// guarded position, written together in Tick.
 	private readonly MeshInstance3D[] _balls = new MeshInstance3D[BallCount];
+	private readonly MeshInstance3D[] _ballShells = new MeshInstance3D[BallCount];
 	private readonly float[] _ballPhase = new float[BallCount];
 
 	// Glow texture cached once (MenuTiles3D pattern) - never per-node.
@@ -164,13 +179,25 @@ public partial class BryceOrnaments : Node3D
 		_ballMesh = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 24 };
 
 		// ---- Shared materials ------------------------------------------------
-		// Chrome core + chrome balls: the shared fake-chrome env shader
-		// (BryceShapes.ChromeShaderCode), OPAQUE - the opaque pass renders
-		// the core before the gel blends over it, and with gel alpha 0.75 +
-		// core r=0.19 the polished metal now reads through the shell. One
-		// material instance covers cores AND free balls (no per-orb hue
-		// needed; the accent push retints every chrome at once).
-		_coreMat = new ShaderMaterial { Shader = new Shader { Code = BryceShapes.ChromeShaderCode } };
+		// Mirror chrome (owner decision "Upgrade to real mirrors"): the
+		// opaque core is a shaded StandardMaterial3D - Metallic 1 / Roughness
+		// 0.06 polished metal whose engine IBL samples MenuBryce's live
+		// ReflectionProbe cubemap (Godot 4.7 feeds probes only through the
+		// standard-material path). The AlbedoColor tints the metal and rides
+		// the live accent from Tick (metallic reflection = albedo * env).
+		_mirrorMat = new StandardMaterial3D
+		{
+			Metallic = 1.0f,
+			Roughness = 0.06f,
+			AlbedoColor = new Color(0.85f, 0.92f, 1.0f),
+		};
+		// Style veil over every mirror core: the inline ChromeShaderCode
+		// (painted ramp + sun glint + accent streak + fresnel rim + dither,
+		// low alpha, depth_draw_never). One instance covers cores AND free
+		// balls (no per-orb hue needed; the accent push retints all at
+		// once). The orb cores keep no veil - at r=0.19 under the gel the
+		// shell would only muddy the gel's read; balls and toroidals wear it.
+		_shellMat = new ShaderMaterial { Shader = new Shader { Code = BryceShapes.ChromeShaderCode } };
 		// Crystal fill: the CrystalButton fluid shader, one shared material
 		// for all 32 slabs. fillUp=1 pools at the UV base; boost stays low
 		// (brief) - the slabs are ambient garnish, not hover-reactive.
@@ -210,12 +237,14 @@ public partial class BryceOrnaments : Node3D
 				MaterialOverride = gelMat,
 			});
 
-			// Chrome core: opaque, shared mesh + material, centered in gel.
+			// Chrome core: opaque mirror (shared mesh + shared StandardMaterial3D
+			// mirror material), centered in gel. The engine IBL on the metallic
+			// surface is what actually shows the ReflectionProbe's cubemap.
 			root.AddChild(new MeshInstance3D
 			{
 				Name = "Core",
 				Mesh = _coreMesh,
-				MaterialOverride = _coreMat,
+				MaterialOverride = _mirrorMat,
 			});
 
 			// Halo: shared glow-textured quad, DepthDrawMode.Disabled
@@ -263,8 +292,14 @@ public partial class BryceOrnaments : Node3D
 		}
 
 		// ---- Free-floating chrome balls (chrome treatment pass, front 3) ----
-		// One shared unit-sphere mesh + the shared chrome material; per-ball
-		// scale carries the radius, per-ball phase spreads the drift.
+		// One shared unit-sphere mesh; per-ball scale carries the radius,
+		// per-ball phase spreads the drift. Mirror-chrome upgrade: each ball
+		// is now a pair - the opaque mirror core (StandardMaterial3D, engine
+		// IBL shows the live probe) + a 1.04x style-shell node (inline
+		// ChromeShaderCode veil: ramp + sun + accent + fresnel + dither at
+		// low alpha, depth_draw_never). The shell is the only transparent
+		// chrome surface on a ball, so no sort tie exists; it follows the
+		// core's guarded position every Tick.
 		for (int i = 0; i < BallCount; i++)
 		{
 			_ballPhase[i] = i * 1.7f;
@@ -272,12 +307,23 @@ public partial class BryceOrnaments : Node3D
 			{
 				Name = $"ChromeBall{i}",
 				Mesh = _ballMesh,
-				MaterialOverride = _coreMat,
+				MaterialOverride = _mirrorMat,
 				Position = BallBase[i],
 				Scale = Vector3.One * BallRadius[i],
 			};
 			_balls[i] = ball;
 			AddChild(ball);
+
+			var shell = new MeshInstance3D
+			{
+				Name = $"ChromeBallShell{i}",
+				Mesh = _ballMesh,
+				MaterialOverride = _shellMat,
+				Position = BallBase[i],
+				Scale = Vector3.One * (BallRadius[i] * 1.04f),
+			};
+			_ballShells[i] = shell;
+			AddChild(shell);
 		}
 	}
 
@@ -293,9 +339,15 @@ public partial class BryceOrnaments : Node3D
 		_fluidMat.SetShaderParameter("time", t);
 		_fluidMat.SetShaderParameter("accent", new Vector3(Accent.R, Accent.G, Accent.B));
 
-		// Chrome (cores + free balls share the one material): retint the
-		// env shader's accent streak / fresnel rim once per frame.
-		_coreMat.SetShaderParameter("accent_tint", new Vector3(Accent.R, Accent.G, Accent.B));
+		// Mirror chrome (cores + free balls + shells share the pair): tint
+		// the metallic albedo (the mirror's reflection color) and the shell
+		// veil's accent streak / fresnel rim once per frame. Struct Color /
+		// uniform writes only - no per-frame allocations.
+		_mirrorMat.AlbedoColor = new Color(
+			Mathf.Lerp(0.85f, Accent.R, 0.22f),
+			Mathf.Lerp(0.92f, Accent.G, 0.22f),
+			Mathf.Lerp(1.00f, Accent.B, 0.22f));
+		_shellMat.SetShaderParameter("accent_tint", new Vector3(Accent.R, Accent.G, Accent.B));
 
 		// Orbs: one HSV decomposition of the accent, then a hue rotate per
 		// orb (i*0.13). Full s/v kept from the accent - the gel albedo IS
@@ -343,15 +395,18 @@ public partial class BryceOrnaments : Node3D
 		// Chrome balls: slow x drift + y bob around each stored base, then
 		// the MenuKeepOut guard (owner rule) - a drifted ball inside the
 		// bars' or footer's screen column is pushed behind that furniture's
-		// back plane, never in front of it. Struct math only.
+		// back plane, never in front of it. The style-shell node follows the
+		// same guarded position (one struct write each, no allocations).
 		for (int i = 0; i < BallCount; i++)
 		{
 			Vector3 b = BallBase[i];
 			float ph = _ballPhase[i];
-			_balls[i].Position = BryceShapes.MenuKeepOut(new Vector3(
+			Vector3 p = BryceShapes.MenuKeepOut(new Vector3(
 				b.X + Mathf.Sin(t * BallDriftSpeed + ph) * BallDriftAmp,
 				b.Y + Mathf.Sin(t * BallBobSpeed + ph * 1.7f) * BallBobAmp,
 				b.Z));
+			_balls[i].Position = p;
+			_ballShells[i].Position = p;
 		}
 	}
 }

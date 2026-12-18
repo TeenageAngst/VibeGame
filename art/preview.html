@@ -52,5 +52,10 @@
   <h2>Plot hover fix — border/seating alignment mockup</h2>
   <img class="sheet" src="_generated/clean/_mockup-plot-alignment.png" alt="plot alignment before/after">
   <div class="cap">Measurement: every tile frame — generated ground (diamond rows 373..511, center 442.0) and Kenney dirtFarmland_E/dirt_E (374..511, center 442.5) — lands ~58px BELOW the row-384 TileOffset convention, so ground-plane overlays drawn at the logical center (plot border, target ring, demolish outline) hovered 58px above the visible soil; farmland texture and crops were already aligned (feet@480 sit 38px below the soil center). Fix: IsoGrid.TileDiamondDrop = 58 applied to the three overlay shapes only — TileOffset, collision, characters, fences and ground untouched. Left = border before (hovering), middle = after (seated, corn planted), right = measured rows.</div>
+  <h2>BRYCE mirror chrome — real ReflectionProbe reflections (menu layer)</h2>
+  <img class="sheet tall" src="_preview-mirror-swarm.png" alt="BRYCE swarm with real mirror chrome">
+  <div class="cap">playtest/menu-shots/godot/bryce-06-swarm.png — the BRYCE swarm with the mirror-chrome upgrade: every chrome ball and toroidal ring is an opaque shaded StandardMaterial3D (Metallic 1 / Roughness 0.06) whose engine IBL samples the layer's live ReflectionProbe, so the balls mirror the actual scene (columns, crystal staircase, statues, water, tunnel) instead of a painted sky ramp. The inline ChromeShaderCode remains as a low-alpha style veil (sky ramp + sun glint + accent streak + fresnel rim + Bayer dither) over each mirror; MenuBryce's ChromeProbe updates every frame (UpdateMode Always, fps gate 85.5 ≥ 55).</div>
+  <img class="sheet" src="_preview-mirror-ball.png" alt="zoomed chrome ball mirror check">
+  <div class="cap">3x zoom of one chrome ball from the same frame: the white column behind wraps around the sphere's curvature, the pink crystal slab and cyan columns reflect inside it, the dark tunnel bar and grid floor show in the lower half — a real mirror, not the painted env. Fresnel rim + accent streak ride on top from the style veil.</div>
 </body>
 </html>

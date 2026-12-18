@@ -84,22 +84,35 @@ void fragment()
 }
 ";
 
-	/// <summary>Fake-chrome shader, ONE shared home for every chrome family
-	/// (toroidal shells, orb cores, floating chrome balls): the classic 90s
-	/// painted-env trick from shaders/menu_chrome.gdshader - the view-
-	/// reflection vector samples a vertical sky ramp (the same five stops as
-	/// MenuWorld.MakeEnvMapTexture, so chrome reflects the world it hangs
-	/// in), plus a sun glint, an accent streak, a strong fresnel rim and a
-	/// 4x4 Bayer ordered dither for the period crunch (BryceWater /
-	/// BryceShapes fluid precedent). OPAQUE by construction: chrome reads as
-	/// polished metal at a glance only when nothing blends over it. Uniform
-	/// accent_tint is pushed per family from the live MenuWorld accent
-	/// (pass-as-is, CrystalButton precedent).</summary>
+	/// <summary>Chrome STYLE shell shader, ONE shared home for every chrome
+	/// family's outer veil (floating chrome balls, toroidal shells). Owner
+	/// decision "Upgrade to real mirrors": the mirror itself is native -
+	/// each chrome element's opaque core is a shaded StandardMaterial3D
+	/// (Metallic 1 / Roughness 0.06) whose engine IBL samples the layer's
+	/// live ReflectionProbe cubemap (Godot 4.7 feeds probes ONLY through the
+	/// standard-material path - reflection_process - and exposes neither a
+	/// probe texture accessor nor a shader sampler: the built-in
+	/// `refprobe1_texture` name binds standard programs only, and a custom
+	/// ShaderMaterial declaring it reads Godot's default WHITE sampler,
+	/// verified by capture). This shell therefore carries NO sampler: it is
+	/// the old painted-env look (vertical sky ramp + sun glint + accent
+	/// streak, verbatim MenuWorld.MakeEnvMapTexture stops) plus the strong
+	/// fresnel rim and the 4x4 Bayer ordered dither (BryceWater / fluid
+	/// precedent), blended at low alpha OVER the mirror core so the real
+	/// reflection dominates and uncovered angles never read black.
+	/// depth_draw_never keeps the shell out of every sort-lock the repo
+	/// relies on (gel/halo/bowl biases stay untouched). OPAQUE core +
+	/// low-alpha shell by construction: chrome reads as polished metal at a
+	/// glance only when nothing heavy blends over it. Uniform accent_tint
+	/// is pushed per family from the live MenuWorld accent (pass-as-is,
+	/// CrystalButton precedent); the mirror core's AlbedoColor rides the
+	/// same accent from C#.</summary>
 	public const string ChromeShaderCode = @"
 shader_type spatial;
-render_mode unshaded;
+render_mode unshaded, depth_draw_never;
 
 uniform vec3 accent_tint : source_color = vec3(0.0, 0.898, 1.0);
+uniform float shell_alpha = 0.3;  // style veil weight over the mirror core
 
 varying vec3 v_normal_w;
 varying vec3 v_view_w;
@@ -112,8 +125,7 @@ void vertex()
 }
 
 // 4x4 Bayer ordered dither (branchless closed form, BryceShapes fluid /
-// BryceWater precedent) - the ramp's smooth gradient would band under
-// Filmic + 8-bit without it.
+// BryceWater precedent) - smooth gradients band under Filmic + 8-bit.
 float bayer4(vec2 p)
 {
 	vec2 q = floor(p);
@@ -141,7 +153,9 @@ void fragment()
 	vec3 v = normalize(v_view_w);
 	vec3 r = reflect(v, n);
 
-	// Sky gradient + horizon band sampled by the reflection vector.
+	// Painted-env style layer (the former whole-chrome look) at low weight:
+	// sky ramp + sun glint + accent streak. The mirror core underneath
+	// carries the real reflection; this only tints and rims it.
 	vec3 col = ramp(clamp(r.y * 0.5 + 0.5, 0.0, 1.0));
 
 	// Sun glint high behind-left (same direction as the painted env's sun).
@@ -160,6 +174,7 @@ void fragment()
 	col += (bayer4(FRAGCOORD.xy) - 0.5) * 0.035;
 
 	ALBEDO = col;
+	ALPHA = shell_alpha;
 }
 ";
 

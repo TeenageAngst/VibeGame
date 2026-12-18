@@ -52,6 +52,8 @@ art/**/_scratch/
 _preview*.png
 !art/_preview-terrain-matrix.png
 !art/_preview-crop-ladders.png
+!art/_preview-mirror-swarm.png
+!art/_preview-mirror-ball.png
 !art/_generated/clean/_preview-comfy-corn-stages.png
 !art/_generated/clean/_preview-comfy-fences.png
 !art/_generated/clean/_preview-fence-corner-joins.png

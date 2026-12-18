@@ -7,7 +7,9 @@ using Godot;
 /// in and out, and LayerRoot for the content. Task 2 added the first element
 /// (mirror water under LayerRoot); Task 3 the marble colonnade; Task 4 the
 /// orbiting orbs + spiral crystal staircase; Task 5 the hovering toroidals
-/// with sloshing water bowls.
+/// with sloshing water bowls. The mirror-chrome upgrade ("Upgrade to real
+/// mirrors") added the layer's ReflectionProbe, which feeds the real cubemap
+/// to every chrome family through BryceShapes.ChromeShaderCode.
 ///
 /// Everything BRYCE tints reads MenuWorld.AccentCurrent (the single accent
 /// source) every frame into Accent, so the layer always matches the live
@@ -28,6 +30,26 @@ public partial class MenuBryce : Node3D
 	private ColorRect _fade = null!; // full-screen accent wipe
 	private Camera3D? _cam;          // cached at _Ready; drives the toggle anchor
 	private Tween? _wipe;
+
+	// Real mirror chrome (owner decision "Upgrade to real mirrors"): the
+	// layer's single ReflectionProbe. Godot 4.7 exposes NO script-side probe
+	// texture (no get_texture in the 4.7.2 API dump), but the renderer binds
+	// the live probe's cubemap to the built-in scene sampler
+	// `refprobe1_texture` - the same sampler the engine's own standard-
+	// material IBL (reflection_process) reads - so BryceShapes.ChromeShaderCode
+	// declares that name and samples it directly; no C# texture plumbing.
+	// Volume from the placement constants: chrome balls drift x [1.45, 5.65]
+	// y [-1.82, 4.82] z [-3.0, 1.6] (BryceOrnaments BallBase +/- BallDrift/
+	// BobAmp), orb rings sweep +/-4.6, toroidals sit at z=-1, statues flank
+	// at x +/-4.2, water/floor at y=-3.35 - the box below contains every
+	// chrome element plus margin. MaxDistance 140 reaches the r=120 sky
+	// sphere so upward reflections capture the painted sky mesh (fog-exempt,
+	// menu_starfield.gdshader) instead of the flat background color.
+	// UpdateMode UPDATE_ALWAYS = real-time, the brief's preferred mode; the
+	// sanctioned fallback if the fps gate fails is UPDATE_ONCE + a small
+	// position nudge per SetEnabled (4.7 docs: moving the probe forces an
+	// update). One probe only (docs: at most one UPDATE_ALWAYS per scene).
+	private ReflectionProbe? _probe;
 
 	/// <summary>Whether the BRYCE layer is currently shown.</summary>
 	public bool Enabled { get; private set; }
@@ -77,6 +99,25 @@ public partial class MenuBryce : Node3D
 		_root.AddChild(_prisms);
 		_statues = new BryceStatues { Name = "Statues" };
 		_root.AddChild(_statues);
+
+		// Real mirror chrome: the layer's ReflectionProbe (see field doc).
+		// Sibling of LayerRoot, NOT under it: the probe keeps updating while
+		// the layer is hidden, so the first frame after a toggle-on already
+		// has a captured cubemap (UPDATE_ALWAYS re-captures every frame
+		// regardless). BlendDistance 0 = no edge fade (the box already
+		// covers the whole volume); shadows stay off (probe-rendered shadows
+		// every frame are the docs' explicit perf trap).
+		_probe = new ReflectionProbe
+		{
+			Name = "ChromeProbe",
+			UpdateMode = ReflectionProbe.UpdateModeEnum.Always,
+			Size = new Vector3(12f, 10f, 8f),
+			MaxDistance = 140f,
+			BlendDistance = 0f,
+			EnableShadows = false,
+		};
+		_probe.Position = new Vector3(0f, 0.6f, -0.8f);
+		AddChild(_probe);
 
 		// Fade wipe: full-screen accent ColorRect on its own CanvasLayer,
 		// above every HUD layer (MenuDemo's topmost is Flash at 31) so the
