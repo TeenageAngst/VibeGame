@@ -25,8 +25,11 @@ public partial class MenuAudio : Node
 	private float[] _gabbaPcm = Array.Empty<float>();
 
 	private MusicStyle _style = MusicStyle.Off;
-	private int _musicVol = 80;
-	private int _sfxVol = 80;
+	// Owner request (Task 2 ruling): SFX and music default to silent on
+	// launch - LinearToDb(0) mutes at -80 dB. The settings rows still raise
+	// them; MenuDemo's own display fields are zero-touch.
+	private int _musicVol = 0;
+	private int _sfxVol = 0;
 	private int _sfxCursor;
 	private bool _ready;
 
@@ -41,6 +44,10 @@ public partial class MenuAudio : Node
 			_sfx[i] = new AudioStreamPlayer { Name = $"Sfx{i}" };
 			AddChild(_sfx[i]);
 		}
+		// Push the (now silent, owner-requested) field volumes onto the
+		// players: Play() never sets VolumeDb, so without this the SFX
+		// players would sit at the 0 dB default and ignore _sfxVol = 0.
+		ApplySfx();
 	}
 
 	/// <summary>Renders every SFX and both music loops off the main thread.</summary>
