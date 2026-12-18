@@ -55,6 +55,11 @@ public partial class MenuShotDriver : Node3D
 			await Shoot($"bryce-flicker{f}");
 		}
 
+		// Task 3: the marble colonnade itself (toggle on, main screen): six
+		// fake-lit columns ringing the scene, accent-tinted speculars.
+		await Settle(0.15f);
+		await Shoot("bryce-03-columns");
+
 		// GUI routing probe: synthetic click on the DnB pad button (index 4,
 		// bottom center). If [PadDbg] fires, synthetic GUI input reaches the
 		// controls and the bug is real-mouse-specific; if not, the whole GUI

@@ -4,9 +4,9 @@ using Godot;
 /// <summary>
 /// BRYCE maximalist backdrop layer host. Task 1 laid the scaffold: the
 /// MORE/LESS BRYCE toggle, the accent-tinted fade wipe that swaps the layer
-/// in and out, and LayerRoot for the content. Task 2 adds the first element
-/// (mirror water under LayerRoot); columns, orbs and toroidals land in
-/// later tasks.
+/// in and out, and LayerRoot for the content. Task 2 added the first element
+/// (mirror water under LayerRoot); Task 3 adds the marble colonnade; orbs
+/// and toroidals land in later tasks.
 ///
 /// Everything BRYCE tints reads MenuWorld.AccentCurrent (the single accent
 /// source) every frame into Accent, so the layer always matches the live
@@ -18,6 +18,7 @@ public partial class MenuBryce : Node3D
 	private MenuWorld _world = null!;
 	private Node3D _root = null!;    // layer content root; visible only when enabled
 	private BryceWater _water = null!; // Task 2: mirror water, first element
+	private BryceColumns _columns = null!; // Task 3: marble colonnade
 	private ColorRect _fade = null!; // full-screen accent wipe
 	private Camera3D? _cam;          // cached at _Ready; drives the toggle anchor
 	private Tween? _wipe;
@@ -45,6 +46,11 @@ public partial class MenuBryce : Node3D
 		// it is only visible while BRYCE is enabled.
 		_water = new BryceWater { Name = "Water" };
 		_root.AddChild(_water);
+
+		// Task 3: the marble colonnade rings the scene under the same root
+		// (inherits enabled-visibility per the controller ruling).
+		_columns = new BryceColumns { Name = "Columns" };
+		_root.AddChild(_columns);
 
 		// Fade wipe: full-screen accent ColorRect on its own CanvasLayer,
 		// above every HUD layer (MenuDemo's topmost is Flash at 31) so the
@@ -122,5 +128,9 @@ public partial class MenuBryce : Node3D
 		// Uniform writes only - no per-frame allocations.
 		_water.Tick((float)Time.GetTicksMsec() / 1000f);
 		_water.WaterMat.SetShaderParameter("accent", new Vector3(Accent.R, Accent.G, Accent.B));
+
+		// Task 3: the columns' fake key light IS the accent - same pass-as-is
+		// ruling, uniform write only (struct, no allocations).
+		_columns.MarbleMat.SetShaderParameter("lightTint", new Vector3(Accent.R, Accent.G, Accent.B));
 	}
 }
