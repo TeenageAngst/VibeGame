@@ -225,12 +225,15 @@ public partial class Main : Node2D
 		var def = BuildingCatalog.Get(building.Kind);
 		var x0 = building.Origin.X - 0.5f;
 		var y0 = building.Origin.Y - 0.5f;
+		// Drop seats the outline on the visible ground diamond
+		// (IsoGrid.TileDiamondDrop), same fix as the plot border.
+		var drop = new Vector2(0, IsoGrid.TileDiamondDrop);
 		_demolishOutline.Polygon = new Vector2[]
 		{
-			IsoGrid.GridToWorld(x0, y0),
-			IsoGrid.GridToWorld(x0 + def.Width, y0),
-			IsoGrid.GridToWorld(x0 + def.Width, y0 + def.Depth),
-			IsoGrid.GridToWorld(x0, y0 + def.Depth)
+			IsoGrid.GridToWorld(x0, y0) + drop,
+			IsoGrid.GridToWorld(x0 + def.Width, y0) + drop,
+			IsoGrid.GridToWorld(x0 + def.Width, y0 + def.Depth) + drop,
+			IsoGrid.GridToWorld(x0, y0 + def.Depth) + drop
 		};
 		_demolishOutline.Visible = true;
 		SetBuildStatus($"Demolish the {def.Name}? Left click for a half-cost refund.");

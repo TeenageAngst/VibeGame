@@ -14,7 +14,7 @@ public partial class Main : Node2D
 			MakeSection("Farm",
 				"Move — arrow keys / WASD",
 				"E — act on the highlighted target",
-				"Shift+E — plant strange corn · V — toggle target highlight",
+				"Z — cycle the selected seed · V — toggle target highlight",
 				"Space — act on the highlighted target",
 				"Q — sell corn · B — buy corn (10g) · R — eat corn",
 				"F — eat a meal or preserves · G — fertilise a highlighted growing plot",

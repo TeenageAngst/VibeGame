@@ -57,6 +57,11 @@ _preview*.png
 !art/_generated/clean/_preview-fence-corner-joins.png
 !art/_generated/clean/_preview-fence-run-join.png
 !art/_generated/clean/_preview-ground-v1v2-pairs.png
+!art/_generated/clean/_preview-comfy-creatures.png
+!art/_generated/clean/_preview-comfy-objects.png
+!art/_generated/clean/_preview-ground-v2-gaps.png
+!art/_generated/clean/_preview-comfy-crops.png
+!art/_generated/clean/_mockup-plot-alignment.png
 *-superseded*.png
 _check-*.png
 _zoom-*.png

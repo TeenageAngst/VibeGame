@@ -206,7 +206,7 @@ public partial class Main : Node2D
 		};
 	}
 
-	private void ActOnTarget(bool preferExoticPlant)
+	private void ActOnTarget()
 	{
 		var target = _currentTarget;
 		if (target == null) return;
@@ -231,7 +231,7 @@ public partial class Main : Node2D
 				var plot = target.Plot!;
 				switch (plot.State)
 				{
-					case PlotState.Empty: TryPlant(plot, preferExoticPlant); break;
+					case PlotState.Empty: TryPlant(plot); break;
 					case PlotState.Ready: TryHarvest(plot); break;
 					default: Flash("It's still growing..."); break;
 				}
@@ -239,7 +239,7 @@ public partial class Main : Node2D
 		}
 	}
 
-	private string TargetLabel(InteractTarget target, bool shift)
+	private string TargetLabel(InteractTarget target)
 	{
 		switch (target.Kind)
 		{
@@ -260,25 +260,15 @@ public partial class Main : Node2D
 				switch (plot.State)
 				{
 					case PlotState.Ready:
-						return plot.Kind == CropKind.Exotic
-							? "Strange corn · harvest"
-							: "Corn · harvest";
+						return $"{CropCatalog.Get(plot.Kind).Name} · harvest";
 					case PlotState.Growing:
 						return $"Growing · {plot.Timer:0.0}s";
 					default:
-						if (shift)
-						{
-							return _exoticCorn > 0
-								? "Empty plot · plant strange corn"
-								: "Empty plot · no strange corn";
-						}
-						if (_corn > 0 && _exoticCorn > 0)
-							return "Empty plot · plant corn (Shift: strange)";
-						if (_corn > 0)
-							return "Empty plot · plant corn";
-						if (_exoticCorn > 0)
-							return "Empty plot · plant strange corn";
-						return "Empty plot · no corn";
+						// E plants the SELECTED seed; Z cycles it.
+						var seed = CropCatalog.Get(_selectedCrop);
+						return _cropCounts[(int)_selectedCrop] > 0
+							? $"Empty plot · plant {seed.Name} (Z: cycle)"
+							: $"Empty plot · no {seed.Name.ToLowerInvariant()}";
 				}
 		}
 		return "";
@@ -298,7 +288,7 @@ public partial class Main : Node2D
 				var plot = target.Plot!;
 				if (plot.State == PlotState.Ready) return true;
 				return plot.State == PlotState.Empty
-					&& (_corn > 0 || _exoticCorn > 0);
+					&& _cropCounts[(int)_selectedCrop] > 0;
 		}
 		return false;
 	}

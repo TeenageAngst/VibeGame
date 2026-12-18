@@ -10,7 +10,11 @@ namespace VibeGame;
 /// </summary>
 public class SaveData
 {
-	public const int CurrentVersion = 3;
+	// Version 4: per-crop-kind counts (Crops) + the seven-kind plot
+	// enum. Kind values 0 (corn) and 1 (strange corn) are unchanged
+	// from versions 1-3, and Crops falls back to Corn/ExoticCorn when
+	// absent, so old saves load as-is.
+	public const int CurrentVersion = 4;
 
 	public int Version { get; set; } = CurrentVersion;
 	public string SavedAt { get; set; } = "";
@@ -19,6 +23,12 @@ public class SaveData
 
 	public int Energy { get; set; }
 	public int Gold { get; set; }
+	// Version 4: per-kind crop/seed counts in CropCatalog order
+	// (Corn, StrangeCorn, Wheat, Pumpkin, Tomato, Potato, Sunflower).
+	// Written alongside Corn/ExoticCorn (kept in sync with indices 0/1
+	// for the slot-summary and legacy readers); absent on old saves,
+	// which migrate through the Corn/ExoticCorn fields below.
+	public List<int> Crops { get; set; } = new();
 	public int Corn { get; set; }
 	public int ExoticCorn { get; set; }
 	// Legacy version-1 fields: seeds became corn in version 2. Older
@@ -58,6 +68,8 @@ public class SaveData
 public class PlotSaveData
 {
 	public int State { get; set; }
+	// CropCatalog order; 0 = corn and 1 = strange corn keep their
+	// version-1..3 values, so old plot entries decode unchanged.
 	public int Kind { get; set; }
 	public double Timer { get; set; }
 	// Version 3: the plot's grid position. Version-2 saves have no

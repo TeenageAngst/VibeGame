@@ -42,6 +42,23 @@ public static class IsoGrid
 	// For a 256x512 Kenney tile, the diamond center sits around y=384 from image top.
 	public static Vector2 TileOffset() => new(-128, -384);
 
+	// MEASURED (2026-12-17, alpha-bbox sweep of art/terrain/views and the
+	// Kenney Isometric pack): every tile frame — generated ground tiles
+	// (diamond rows 373..511, center 442.0) AND the Kenney tiles
+	// (dirtFarmland_E / dirt_E, rows 374..511, center 442.5) — carries its
+	// diamond ~58px BELOW the row-384 the TileOffset comment assumes, so
+	// the visible ground sits 58px under the logical GridToWorld center.
+	// Characters and crops follow the feet@~480 contract and land inside
+	// that diamond (feet at +95..96 vs diamond span -11..+128), which is
+	// why they read as planted. Ground-PLANE overlay shapes drawn from
+	// GridToWorld corners (plot border, target ring, demolish outline)
+	// landed on the logical diamond instead and hovered 58px above the
+	// visible soil — the owner-reported "floating black squares". Drop
+	// those overlays by this amount to sit on the visible ground. Do NOT
+	// "fix" TileOffset itself: collision (WorldToGrid), characters and
+	// every sprite are balanced around the current convention.
+	public const float TileDiamondDrop = 58f;
+
 	// Clamp a fractional grid position into one rect: the rect's cells
 	// span [min - 0.5, max + 0.5] in continuous grid space, so adjacent
 	// rects (farm edge / corridor edge) meet exactly and the player can

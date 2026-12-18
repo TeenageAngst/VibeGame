@@ -6,11 +6,11 @@ namespace VibeGame;
 /// Plots: the 3x2 farm block — build, growth ticks, plant / harvest,
 /// crop visuals. Harvest is the shared path for the player (E) and the
 /// tamed helper, so the hoe bonus and Influence apply identically.
+/// Crop kinds live in CropCatalog (name, art stem, Influence flag);
+/// every kind steps the same four-stage ladder on the same timer.
 public partial class Main : Node2D
 {
 	private enum PlotState { Empty, Growing, Ready }
-
-	private enum CropKind { Normal, Exotic }
 
 	private class Plot
 	{
@@ -18,7 +18,7 @@ public partial class Main : Node2D
 		public Sprite2D Crop = null!;
 		public PlotState State = PlotState.Empty;
 		public double Timer;
-		public CropKind Kind = CropKind.Normal;
+		public CropKind Kind = CropKind.Corn;
 		public Vector2I Grid;
 	}
 
@@ -67,10 +67,16 @@ public partial class Main : Node2D
 		plotSprite.Offset = IsoGrid.TileOffset();
 
 		// Dark diamond outline so a tilled plot reads as a plot
-		// even at 0.75 zoom, before anything sprouts.
+		// even at 0.75 zoom, before anything sprouts. Dropped by
+		// TileDiamondDrop: the farmland texture's diamond (and every
+		// generated ground tile's) sits 58px below the logical cell
+		// center under TileOffset, so a border at the origin hovers
+		// above the soil (owner-reported); the drop seats it on the
+		// farmland diamond.
 		var border = new Line2D
 		{
 			Name = "PlotBorder",
+			Position = new Vector2(0, IsoGrid.TileDiamondDrop),
 			Points = new Vector2[]
 			{
 				new(0, -64), new(128, 0), new(0, 64), new(-128, 0), new(0, -64)
@@ -80,7 +86,7 @@ public partial class Main : Node2D
 		};
 		plotSprite.AddChild(border);
 
-		cropSprite.Texture = _texCornStage1;
+		cropSprite.Texture = _cropStageTex[(int)CropKind.Corn][0];
 		cropSprite.Visible = false; // Empty until planted; SyncPlotVisual shows it
 		cropSprite.Centered = false;
 		cropSprite.Offset = IsoGrid.TileOffset();
@@ -154,13 +160,13 @@ public partial class Main : Node2D
 			{
 				plot.State = PlotState.Ready;
 				SyncPlotVisual(plot);
-				Flash(plot.Kind == CropKind.Exotic
+				Flash(plot.Kind == CropKind.StrangeCorn
 					? "Strange corn is ready. It hums faintly."
-					: "Corn is ready! Press E to harvest.");
+					: $"{CropCatalog.Get(plot.Kind).Name} is ready! Press E to harvest.");
 			}
 			else
 			{
-				// Step the four-stage corn visual while growing; the
+				// Step the crop's four-stage visual while growing; the
 				// frac-based texture in SyncPlotVisual only updates here,
 				// so without this the crop stays at stage 1 until Ready.
 				SyncPlotVisual(plot);
@@ -178,31 +184,30 @@ public partial class Main : Node2D
 		return true;
 	}
 
-	private void TryPlant(Plot plot, bool preferExotic)
+	// Plants the currently SELECTED seed (Z cycles the selection). The
+	// per-kind counter is the seed stock; planting consumes one.
+	private void CycleSeed()
 	{
-		if (preferExotic)
+		var count = CropCatalog.All.Count;
+		_selectedCrop = (CropKind)(((int)_selectedCrop + 1) % count);
+		var def = CropCatalog.Get(_selectedCrop);
+		Flash($"Seed: {def.Name} x{_cropCounts[(int)_selectedCrop]}");
+	}
+
+	private void TryPlant(Plot plot)
+	{
+		var kind = _selectedCrop;
+		var def = CropCatalog.Get(kind);
+		if (_cropCounts[(int)kind] <= 0)
 		{
-			if (_exoticCorn <= 0) { Flash("No strange corn to plant."); return; }
-			if (!StartCrop(plot, CropKind.Exotic)) return;
-			_exoticCorn--;
-			Flash("Planted strange corn. The soil darkens a little.");
+			Flash($"No {def.Name.ToLowerInvariant()} seeds to plant. Harvest or buy some first.");
 			return;
 		}
-		if (_corn > 0)
-		{
-			if (!StartCrop(plot, CropKind.Normal)) return;
-			_corn--;
-			Flash("Planted corn.");
-			return;
-		}
-		if (_exoticCorn > 0)
-		{
-			if (!StartCrop(plot, CropKind.Exotic)) return;
-			_exoticCorn--;
-			Flash("Planted strange corn. The soil darkens a little.");
-			return;
-		}
-		Flash("No corn to plant. Buy corn (10g).");
+		if (!StartCrop(plot, kind)) return;
+		_cropCounts[(int)kind]--;
+		Flash(kind == CropKind.StrangeCorn
+			? "Planted strange corn. The soil darkens a little."
+			: $"Planted {def.Name.ToLowerInvariant()}.");
 	}
 
 	private void TryHarvest(Plot plot)
@@ -216,26 +221,20 @@ public partial class Main : Node2D
 	// bonus and Influence apply the same way either way.
 	private void HarvestPlot(Plot plot, bool byHelper)
 	{
-		var baseYield = plot.Kind == CropKind.Exotic ? 1 : 2;
+		var def = CropCatalog.Get(plot.Kind);
+		// Strange corn is the rare drop: base yield 1; every other crop
+		// harvests like corn did (base 2).
+		var baseYield = def.FeedsInfluence ? 1 : 2;
 		var yield = baseYield + (_hasSturdyHoe ? HoeBonusYield : 0);
 		var who = byHelper ? "Your helper harvested" : "Harvested";
 		plot.State = PlotState.Empty;
-		if (plot.Kind == CropKind.Exotic)
-		{
-			_exoticCorn += yield;
-			// AddInfluence may add its own tier-up line. The feed holds
-			// three entries — oldest dropped, newest shown — so the
-			// harvest line and a tier-up can coexist instead of one
-			// overwriting the other.
-			Flash($"{who} strange corn{(yield > 1 ? $" x{yield}" : "")}. The farm feels a little stranger.");
-			AddInfluence(Influence.PerExoticHarvest);
-		}
-		else
-		{
-			_corn += yield;
-			Flash($"{who} corn{(yield > 1 ? $" x{yield}" : "")}.");
-		}
-		plot.Kind = CropKind.Normal;
+		_cropCounts[(int)plot.Kind] += yield;
+		Flash($"{who} {def.Name.ToLowerInvariant()}{(yield > 1 ? $" x{yield}" : "")}"
+			+ (def.FeedsInfluence
+				? ". The farm feels a little stranger."
+				: "."));
+		if (def.FeedsInfluence) AddInfluence(Influence.PerExoticHarvest);
+		plot.Kind = CropKind.Corn;
 		SyncPlotVisual(plot);
 	}
 
@@ -254,6 +253,7 @@ public partial class Main : Node2D
 	{
 		plot.Sprite.Texture = _texFarmland;
 		var tint = Influence.Tint(_influenceTier);
+		var stages = _cropStageTex[(int)plot.Kind];
 		switch (plot.State)
 		{
 			case PlotState.Empty:
@@ -261,36 +261,22 @@ public partial class Main : Node2D
 				break;
 			case PlotState.Growing:
 				plot.Crop.Visible = true;
-				if (plot.Kind == CropKind.Exotic)
-				{
-					plot.Crop.Texture = _texYoungDouble;
-					plot.Crop.Modulate = new Color(0.45f, 0.25f, 0.75f);
-				}
-				else
-				{
-					// Corn ripens through four visual stages on the same
-					// 5s timer; only the texture changes (state/timer and
-					// harvest logic untouched). Elapsed fraction of
-					// GrowSeconds maps to the stages.
-					var frac = (GrowSeconds - plot.Timer) / GrowSeconds;
-					plot.Crop.Texture = frac < 0.25 ? _texCornStage1
-						: frac < 0.5 ? _texCornStage2
-						: _texCornStage3;
-					plot.Crop.Modulate = tint;
-				}
+				// Every kind ripens through the same four visual stages
+				// on the same GrowSeconds timer; only the texture changes
+				// (state/timer and harvest logic untouched). Elapsed
+				// fraction of GrowSeconds maps to the stages. The comfy
+				// art carries its own mood (strange corn glows teal), so
+				// every kind takes the plain influence tint.
+				var frac = (GrowSeconds - plot.Timer) / GrowSeconds;
+				plot.Crop.Texture = frac < 0.25 ? stages[0]
+					: frac < 0.5 ? stages[1]
+					: stages[2];
+				plot.Crop.Modulate = tint;
 				break;
 			case PlotState.Ready:
 				plot.Crop.Visible = true;
-				if (plot.Kind == CropKind.Exotic)
-				{
-					plot.Crop.Texture = _texGrownDouble;
-					plot.Crop.Modulate = new Color(0.45f, 0.25f, 0.75f);
-				}
-				else
-				{
-					plot.Crop.Texture = _texCornStage4;
-					plot.Crop.Modulate = tint;
-				}
+				plot.Crop.Texture = stages[3];
+				plot.Crop.Modulate = tint;
 				break;
 		}
 	}

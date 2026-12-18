@@ -379,6 +379,19 @@ public partial class Main : Node2D
 		world.AddChild(sprite);
 	}
 
+	// Comfy trees as world decor (the Kenney pack has no trees): the farm
+	// tree on open dirt west of the house, oak + pine in the forest, the
+	// exotic tree in the grove. Decor like the rest — no gameplay effect —
+	// placed on ground cells away from corridors, decor and showcases.
+	private void BuildTrees()
+	{
+		var world = GetNode<Node2D>("World");
+		AddDecor(world, _texTreeFarm, Colors.White, -6, -6);
+		AddDecor(world, _texTreeOak, Colors.White, -19, -1);
+		AddDecor(world, _texTreePine, Colors.White, -19, 4);
+		AddDecor(world, _texTreeExotic, Colors.White, -1, 16);
+	}
+
 	// The walkable rects: the farm, forest, village and mines always;
 	// the exotic corridor and grove only once the gate is open.
 	private List<Rect2I> WalkableRects()
@@ -432,7 +445,8 @@ public partial class Main : Node2D
 	// v1/v2 variant. The exotic grove has no family tile and keeps the
 	// generated one; every other terrain reads its [family, terrain,
 	// variant] cell from the bank, falling back to v1 when that pair has
-	// no v2 file (19 of 24 v2s shipped on disk).
+	// no v2 file (23 of 24 v2s on disk; only tilled-rows/scifi lacks one,
+	// and it is not banked).
 	private Texture2D GroundTexture(GroundTerrain terrain, int tier, int variant)
 	{
 		if (terrain == GroundTerrain.Exotic) return _texGroundExotic;

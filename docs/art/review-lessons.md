@@ -14,6 +14,16 @@ negatives so future rolls start smarter.
 
 ## Family-roll lessons
 
+- **Ground-placed objects must be rolled with the ISO camera pinned early**
+  (owner correction 2026-12-16: the first trees/props pass came back as
+  front elevations — flat billboards that read "pasted cutout" on the iso
+  ground plane, while the accepted Kenney props show top faces). Fix: state
+  the camera in the opening sentence of every object caption — "isometric
+  game asset seen from a high front-left camera at roughly 30 degrees over
+  a 2:1 isometric ground plane with top surfaces clearly visible" — plus
+  per-subject iso cues (canopy "dome read from above", log "ends and top
+  faces visible"). Side-view BILLBOARDS (critters, crops on tiles) are a
+  separate approved contract and stay side-on.
 - **Repeated stamp motifs** (ground-farm cute, roll 1: clover sprouts tiled in
   a regular grid) → at game scale a repeated motif reads as fake instantly.
   Fix: prompt "scattered in a natural irregular random pattern with varied
@@ -102,17 +112,20 @@ negatives so future rolls start smarter.
   outlines". Adding "a bold dark-brown painted outline drawn around every
   post and board" to the opening medium pin produced the anchors' outlined
   look on all roll-2s. The style-sentence phrase alone is not enough.
-- **A "fence corner" resists ALL caption engineering — it renders a 4-way
-  junction** (3 progressively-reworked captions: count pins "exactly two
-  rails/one per arm", direction pins "LEFT/RIGHT-FRONT, post bare on every
-  other side", and a rail-anchor reference — every roll radiated four rail
-  boards). The model's prior for post-with-rails is overwhelmingly
-  multi-arm. T2i cannot fix this corner; the realistic paths are a masked
-  edit deleting two arms from a 4-arm roll (masks are weak at post-edge
-  continuity) or compositing two rail pieces around a post. Reverted to the
-  old 2-arm corner (2-rails-per-arm, the lesser defect). The outline-pin
-  lesson held on all three rolls — style is caption-solvable, corner
+- **A "fence corner" is unsolvable by t2i OR masked edit — all paths dead.**
+  T2i: 3 reworked captions (count pins, direction pins, rail-anchor ref)
+  every roll radiated four rail boards. Masked edit: both 4-arm bases have
+  ALL FOUR BEAMS DESCENDING OUTWARD with a pointed post tail (a descending-
+  beam star, impossible in true iso), so deleting two arms cannot yield the
+  keeper's ascending V — verified numerically via row/column run profiles.
+  Both rolls share the identical descending config, so re-rolls reproduce
+  it. Remaining path is compositing two rail pieces around a post, or
+  keeping the reverted 2-rail corner (status quo, the lesser defect). The
+  outline-pin lesson held on all rolls — style is caption-solvable, corner
   geometry is not.
+- **Verify beam direction NUMERICALLY before planning any mask** — 3D
+  top-face shading makes descending beams easy to misread as ascending;
+  row/column run profiles settle it in seconds.
 - **Chroma-key backdrop drifts dim across rolls** (crops/fences track:
   backdrop dom 175-247 over 7 rolls, only 1 pure green; `key_out()` leaves
   a 13-45% veil below dom 246 and fails outright at 175). Integration

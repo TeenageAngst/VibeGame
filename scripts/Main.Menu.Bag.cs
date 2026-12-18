@@ -9,11 +9,13 @@ public partial class Main : Node2D
 {
 	private List<MenuSection> BuildBagSections()
 	{
+		// Every crop kind's count on one line each, catalog order.
+		var cropRows = new List<string>();
+		foreach (var def in CropCatalog.All)
+			cropRows.Add($"{def.Name}: {_cropCounts[(int)def.Kind]}");
 		var sections = new List<MenuSection>
 		{
-			MakeSection("Crops",
-				$"Corn: {_corn}",
-				$"Strange corn: {_exoticCorn}"),
+			MakeSection("Crops", cropRows.ToArray()),
 			MakeSection("Resources",
 				$"Wood: {_wood}",
 				$"Berries: {_berries}",
