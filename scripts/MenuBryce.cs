@@ -6,7 +6,8 @@ using Godot;
 /// MORE/LESS BRYCE toggle, the accent-tinted fade wipe that swaps the layer
 /// in and out, and LayerRoot for the content. Task 2 added the first element
 /// (mirror water under LayerRoot); Task 3 the marble colonnade; Task 4 the
-/// orbiting orbs + spiral crystal staircase; toroidals land in a later task.
+/// orbiting orbs + spiral crystal staircase; Task 5 the hovering toroidals
+/// with sloshing water bowls.
 ///
 /// Everything BRYCE tints reads MenuWorld.AccentCurrent (the single accent
 /// source) every frame into Accent, so the layer always matches the live
@@ -20,6 +21,7 @@ public partial class MenuBryce : Node3D
 	private BryceWater _water = null!; // Task 2: mirror water, first element
 	private BryceColumns _columns = null!; // Task 3: marble colonnade
 	private BryceOrnaments _ornaments = null!; // Task 4: orbs + crystal staircase
+	private BryceToroidal _toroidal = null!; // Task 5: hovering slosh-bowl toroidals
 	private ColorRect _fade = null!; // full-screen accent wipe
 	private Camera3D? _cam;          // cached at _Ready; drives the toggle anchor
 	private Tween? _wipe;
@@ -57,6 +59,11 @@ public partial class MenuBryce : Node3D
 		// same root (inherits enabled-visibility per the controller ruling).
 		_ornaments = new BryceOrnaments { Name = "Ornaments" };
 		_root.AddChild(_ornaments);
+
+		// Task 5: hovering toroidals with sloshing water bowls under the
+		// same root (inherits enabled-visibility per the controller ruling).
+		_toroidal = new BryceToroidal { Name = "Toroidal" };
+		_root.AddChild(_toroidal);
 
 		// Fade wipe: full-screen accent ColorRect on its own CanvasLayer,
 		// above every HUD layer (MenuDemo's topmost is Flash at 31) so the
@@ -147,6 +154,12 @@ public partial class MenuBryce : Node3D
 		{
 			_ornaments.Accent = Accent;
 			_ornaments.Tick((float)Time.GetTicksMsec() / 1000f);
+
+			// Task 5: toroidals tick on the same clock; Tick integrates each
+			// bowl's SloshSim (dt clamped inside) and pushes the fluid
+			// uniforms + drift transforms, no per-frame allocations.
+			_toroidal.Accent = Accent;
+			_toroidal.Tick((float)Time.GetTicksMsec() / 1000f);
 		}
 	}
 }

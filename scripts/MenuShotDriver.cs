@@ -73,6 +73,19 @@ public partial class MenuShotDriver : Node3D
 			await Shoot($"bryce-05-flicker{f}");
 		}
 
+		// Task 5: the hovering toroidals mid-drift (toggle on, main screen),
+		// plus the re-asserted flicker probe (review focus #2) and the dt-
+		// spike slosh guard re-assert (review focus #4): four frames 120 ms
+		// apart - no blend-order swap and no bowl surface pop allowed.
+		// Shoot() records each name, so all four land in the VERIFY gate.
+		await Settle(0.15f);
+		await Shoot("bryce-05-slosh");
+		for (int f = 0; f < 3; f++)
+		{
+			await Settle(0.12f);
+			await Shoot($"bryce-05-slosh-flicker{f}");
+		}
+
 		// GUI routing probe: synthetic click on the DnB pad button (index 4,
 		// bottom center). If [PadDbg] fires, synthetic GUI input reaches the
 		// controls and the bug is real-mouse-specific; if not, the whole GUI
