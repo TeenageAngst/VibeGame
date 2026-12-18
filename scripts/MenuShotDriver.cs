@@ -23,6 +23,14 @@ public partial class MenuShotDriver : Node3D
 		await Settle(2.8f); // load fill + transition + main bars bake
 		await Shoot("03-main");
 
+		// GUI routing probe: synthetic click on the DnB pad button (index 4,
+		// bottom center). If [PadDbg] fires, synthetic GUI input reaches the
+		// controls and the bug is real-mouse-specific; if not, the whole GUI
+		// input path is dead.
+		GD.Print("[MenuShotDriver] GUI probe: clicking DnB pad");
+		Click(new Vector2(1550, 1032));
+		await Settle(0.4f);
+
 		// Flicker probe: three frames 120ms apart while the camera sways.
 		for (int f = 0; f < 3; f++)
 		{
@@ -123,5 +131,17 @@ public partial class MenuShotDriver : Node3D
 	{
 		Input.ParseInputEvent(new InputEventKey { Keycode = keycode, Pressed = true });
 		Input.ParseInputEvent(new InputEventKey { Keycode = keycode, Pressed = false });
+	}
+
+	private static void Click(Vector2 pos)
+	{
+		Input.ParseInputEvent(new InputEventMouseButton
+		{
+			ButtonIndex = MouseButton.Left, Pressed = true, Position = pos, GlobalPosition = pos,
+		});
+		Input.ParseInputEvent(new InputEventMouseButton
+		{
+			ButtonIndex = MouseButton.Left, Pressed = false, Position = pos, GlobalPosition = pos,
+		});
 	}
 }

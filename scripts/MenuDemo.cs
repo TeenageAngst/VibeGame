@@ -20,11 +20,10 @@ public partial class MenuDemo : Node3D
 	private MenuTiles3D _tiles = null!;
 	private MenuBaker _baker = null!;
 	private MenuAudio _audio = null!;
-	private Label _padMusic = null!;
 	private readonly Stack<Screen> _stack = new();
 	private readonly List<Orb> _orbs = new();
-	private readonly List<Control> _footerBtns = new();
-	private readonly List<(Label Glyph, Label Word)> _padParts = new();
+	private Orb? _musicOrb;
+	private readonly List<CrystalButton> _crystalBtns = new();
 	private Label _hudTopLeft = null!;
 	private Label _hudDot = null!;
 
@@ -43,6 +42,8 @@ public partial class MenuDemo : Node3D
 	private Vector2 _panelTextBase;
 	private CanvasLayer _hudLayer = null!;
 	private Label _stateLabel = null!;
+	private Control _exitBtn = null!;
+	private Label _exitLabel = null!;
 	private ColorRect _toastBg = null!;
 	private Label _toast = null!;
 	private Control _bootOverlay = null!;
@@ -59,7 +60,11 @@ public partial class MenuDemo : Node3D
 	private int _sfxVol = 80;
 	private string _difficulty = "NORMAL";
 	private float _creditsScroll;
-	private bool _scalePrinted;
+
+	/// <summary>X center of the crystal footer row: screen middle, under the
+	/// menu. The row sits at z=2.2 (in front of the bars) and the bars are
+	/// raised (MenuLayout.TopY) so the two never collide.</summary>
+	private const float FooterCenterX = 0f;
 
 	/// <summary>§6 credits panel rows, verbatim from the reference HTML:
 	/// (role, name) pairs, role 10px tracked #8fd8ff, name 19px bold #fff.</summary>
@@ -106,8 +111,11 @@ public partial class MenuDemo : Node3D
 		try
 		{
 			// Shot-driver runs (VIBE_MENU_SHOTS set) stay windowed so
-			// automated captures don't seize the owner's display.
-			if (OS.GetEnvironment("VIBE_MENU_SHOTS") == "")
+			// automated captures don't seize the owner's display. Owner
+			// preference: windowed by default; opt into fullscreen with
+			// VIBE_MENU_FULLSCREEN=1.
+			if (OS.GetEnvironment("VIBE_MENU_FULLSCREEN") != ""
+				&& OS.GetEnvironment("VIBE_MENU_SHOTS") == "")
 				DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
 
 			_world = new MenuWorld { Name = "World" };
@@ -125,8 +133,8 @@ public partial class MenuDemo : Node3D
 
 			BuildHud();
 			await BuildTitleBlock();
-			BuildFooterPad();
 			BuildOrbs();
+			BuildCrystalFooter();
 			await EnterScreen(Screen.Boot);
 		}
 		catch (Exception e)
@@ -290,8 +298,9 @@ public partial class MenuDemo : Node3D
 
 	private void SyncPadMusic()
 	{
-		// The pad already shows a ♪ glyph before this label (glyph/word split).
-		if (_padMusic != null) _padMusic.Text = StyleName(_audio.Style);
+		// The MUSIC corner orb is the music readout: its label shows the
+		// current style (the footer crystals are navigation only).
+		_musicOrb?.SetLabel($"MUSIC · {StyleName(_audio.Style)}");
 	}
 
 	private async Task RebuildBars()
@@ -371,64 +380,55 @@ public partial class MenuDemo : Node3D
 		LayoutHud(); // place title/sub now that they exist
 	}
 
-	private void BuildFooterPad()
-	{
-		// Glyph + word split: glyphs #c4006b, words #06263f (reference pad).
-		var glyphs = new[] { "▲", "▼", "○", "△", "♪" };
-		var words = new[] { "PREV", "NEXT", "SELECT", "BACK", "DnB" };
-		Action[] actions =
-		{
-			() => _tiles.MoveVertical(-1),
-			() => _tiles.MoveVertical(1),
-			() => ActivateSelected(),
-			() => Back(),
-			() => { _audio.CycleMusicStyle(); SyncPadMusic(); Toast($"MUSIC · {StyleName(_audio.Style)}"); },
-		};
-		for (int i = 0; i < glyphs.Length; i++)
-		{
-			int index = i;
-			var btn = new Control { Name = $"Pad{i}" };
-			var bg = new ColorRect { Color = new Color(0.87f, 0.93f, 0.97f, 0.95f) };
-			bg.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-			btn.AddChild(bg);
-			var box = new HBoxContainer
-			{
-				Alignment = BoxContainer.AlignmentMode.Center,
-				MouseFilter = Control.MouseFilterEnum.Ignore,
-			};
-			box.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-			var gl = new Label { Text = glyphs[i], MouseFilter = Control.MouseFilterEnum.Ignore };
-			gl.AddThemeColorOverride("font_color", new Color(0.769f, 0f, 0.42f)); // #c4006b
-			var wd = new Label { Text = words[i], MouseFilter = Control.MouseFilterEnum.Ignore };
-			wd.AddThemeColorOverride("font_color", new Color(0.024f, 0.149f, 0.247f)); // #06263f
-			box.AddChild(gl);
-			box.AddChild(wd);
-			btn.AddChild(box);
-			btn.GuiInput += evt =>
-			{
-				if (evt is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-					actions[index]();
-			};
-			btn.MouseFilter = Control.MouseFilterEnum.Stop;
-			_hudLayer.AddChild(btn);
-			_footerBtns.Add(btn);
-			_padParts.Add((gl, wd));
-			if (i == 4) _padMusic = wd;
-		}
-		LayoutHud(); // place pads now that they exist
-	}
-
 	private void BuildOrbs()
 	{
-		// Bottom corners per §1: ±min(visW/2-0.85, 6.4), y=-2.92. BACK magenta,
-		// MUSIC cyan (§2). BACK hidden on main (handled in EnterScreen).
-		float visW = FrustumWidth();
-		float ox = Mathf.Min(visW / 2f - 0.85f, 6.4f);
-		_orbs.Add(Orb.Create(new Vector3(-ox, -2.92f, 0f),
-			new Color(1f, 0.18f, 0.53f), "BACK", Back));
-		_orbs.Add(Orb.Create(new Vector3(ox, -2.92f, 0f),
-			new Color(0f, 0.784f, 1f), "MUSIC", () => { _audio.CycleMusicStyle(); SyncPadMusic(); Toast($"MUSIC · {StyleName(_audio.Style)}"); }));
+		// Orbs join the crystal footer row (z=2.2, in front of the menu bars),
+		// scaled down to sit level with the crystals. The row is centered right
+		// of screen middle (FooterCenterX) to clear the left-aligned menu bars.
+		// BACK magenta left flank, MUSIC cyan right (§2). BACK hidden on
+		// main/boot (EnterScreen).
+		float ox = 2.7f;
+		_orbs.Add(Orb.Create(new Vector3(FooterCenterX - ox, -1.75f, 2.2f),
+			new Color(1f, 0.18f, 0.53f), "BACK", Back, 0.6f));
+		_musicOrb = Orb.Create(new Vector3(FooterCenterX + ox, -1.75f, 2.2f),
+			new Color(0f, 0.784f, 1f), $"MUSIC · {StyleName(_audio.Style)}",
+			() => { _audio.CycleMusicStyle(); SyncPadMusic(); Toast($"MUSIC · {StyleName(_audio.Style)}"); }, 0.6f);
+		_orbs.Add(_musicOrb);
 		foreach (var orb in _orbs) AddChild(orb);
+	}
+
+	/// <summary>3D crystal buttons for the footer: up-cone (green liquid),
+	/// quartz SELECT, down-cone (blue liquid), flanked by the BACK and MUSIC
+	/// orbs - five slots along the bottom. The row sits at z=2.2, IN FRONT of
+	/// the menu bars (z~0.5), so it is never covered by the floating menu and
+	/// the raycast always hits it first. Music lives on the orb + M key.</summary>
+	private void BuildCrystalFooter()
+	{
+		float spacing = 1.6f;
+		float startX = FooterCenterX - spacing; // 3 crystals around FooterCenterX
+		float y = -1.75f;
+		float z = 2.2f;
+
+		var buttons = new[]
+		{
+			// Up cone + green liquid = move selection up.
+			CrystalButton.Create(new Vector3(startX, y, z), "PREV",
+				new Color(0.18f, 0.85f, 0.35f), CrystalButton.Shape.ConeUp,
+				() => _tiles.MoveVertical(-1)),
+			CrystalButton.Create(new Vector3(startX + spacing, y, z), "SELECT",
+				new Color(0.769f, 0f, 0.42f), CrystalButton.Shape.Quartz,
+				() => ActivateSelected()),
+			// Down cone + blue liquid = move selection down.
+			CrystalButton.Create(new Vector3(startX + spacing * 2, y, z), "NEXT",
+				new Color(0.1f, 0.45f, 1f), CrystalButton.Shape.ConeDown,
+				() => _tiles.MoveVertical(1)),
+		};
+
+		foreach (var btn in buttons)
+		{
+			_crystalBtns.Add(btn);
+			AddChild(btn);
+		}
 	}
 
 	/// <summary>World-space width of the camera frustum at z=0 (§1 layout math).</summary>
@@ -479,6 +479,40 @@ public partial class MenuDemo : Node3D
 		_stateLabel.AddThemeFontSizeOverride("font_size", 17);
 		_stateLabel.AddThemeColorOverride("font_color", new Color(0.812f, 0.937f, 1f));
 		hud.AddChild(_stateLabel);
+
+		// EXIT pill, top-right corner (not in the reference; owner request).
+		var exitBtn = new Control { Name = "ExitBtn" };
+		var exitBg = new ColorRect
+		{
+			Color = new Color(0.87f, 0.93f, 0.97f, 0.95f),
+			// Decorative fill must not eat the click; the parent Control is
+			// the interactive element.
+			MouseFilter = Control.MouseFilterEnum.Ignore,
+		};
+		exitBg.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		exitBtn.AddChild(exitBg);
+		var exitLabel = new Label
+		{
+			Text = "✕ EXIT",
+			MouseFilter = Control.MouseFilterEnum.Ignore,
+		};
+		exitLabel.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		exitLabel.HorizontalAlignment = HorizontalAlignment.Center;
+		exitLabel.VerticalAlignment = VerticalAlignment.Center;
+		exitLabel.AddThemeColorOverride("font_color", new Color(0.024f, 0.149f, 0.247f)); // #06263f
+		exitBtn.AddChild(exitLabel);
+		exitBtn.GuiInput += evt =>
+		{
+			if (evt is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+			{
+				_audio.PlayBack();
+				GetTree().Quit();
+			}
+		};
+		exitBtn.MouseFilter = Control.MouseFilterEnum.Stop;
+		_exitLabel = exitLabel;
+		_hudLayer.AddChild(exitBtn);
+		_exitBtn = exitBtn;
 
 		// No persistent bottom hint lines: the reference only shows the two
 		// note lines on the boot screen (handled by _bootNote).
@@ -548,7 +582,10 @@ public partial class MenuDemo : Node3D
 		var bootWash = new ColorRect { Color = new Color(0f, 0.008f, 0.07f, 0.4f), MouseFilter = Control.MouseFilterEnum.Ignore };
 		bootWash.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		_bootOverlay.AddChild(bootWash);
-		_pressStart = new Control { Name = "PressStart" };
+		// PRESS START is visual only; the whole boot screen is the click
+		// target (handled in _UnhandledInput). Ignore so the button's rect
+		// doesn't swallow clicks meant for that handler.
+		_pressStart = new Control { Name = "PressStart", MouseFilter = Control.MouseFilterEnum.Ignore };
 		var psBg = new ColorRect { Color = new Color(0.88f, 0.94f, 0.98f, 0.97f), MouseFilter = Control.MouseFilterEnum.Ignore };
 		psBg.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		_pressStart.AddChild(psBg);
@@ -668,7 +705,6 @@ public partial class MenuDemo : Node3D
 		float vw = s.X / 100f, vh = s.Y / 100f;
 
 		int hudFont = Mathf.Max(8, (int)(11 * fs));
-		int padFont = Mathf.Max(8, (int)(12 * fs));
 		int toastFont = Mathf.Max(9, (int)(14 * fs));
 		int subFont = Mathf.Max(8, (int)(15 * fs));
 		foreach (var l in new[] { _hudTopLeft, _stateLabel, _headTag, _bootNote })
@@ -676,58 +712,55 @@ public partial class MenuDemo : Node3D
 		_toast.AddThemeFontSizeOverride("font_size", toastFont);
 		if (_titleSub != null) _titleSub.AddThemeFontSizeOverride("font_size", subFont);
 		_panelText.AddThemeFontSizeOverride("font_size", toastFont);
-		foreach (var (gl, wd) in _padParts)
-		{
-			gl.AddThemeFontSizeOverride("font_size", padFont);
-			wd.AddThemeFontSizeOverride("font_size", padFont);
-		}
 
 		_hudDot.Position = new Vector2(16 * fs, 14 * fs);
 		_hudDot.AddThemeFontSizeOverride("font_size", hudFont);
 		_hudTopLeft.Position = new Vector2(16 * fs + 22 * fs, 14 * fs);
 		_stateLabel.Size = new Vector2(324 * fs, 30 * fs);
-		_stateLabel.Position = new Vector2(s.X - 324 * fs - 16 * fs, 14 * fs);
+		_stateLabel.Position = new Vector2(s.X - 324 * fs - 16 * fs - 110 * fs, 14 * fs);
+		_exitLabel.AddThemeFontSizeOverride("font_size", hudFont);
+		_exitBtn.Size = new Vector2(92 * fs, 34 * fs);
+		_exitBtn.Position = new Vector2(s.X - 92 * fs - 16 * fs, 12 * fs);
 
-		// Title block: left 4.5vw, top 7.5vh (§1); glyph height = 0.128 of
-		// canvas height (clamp(44,7.2vw,96)px @720). Baked texture is cropped
-		// to glyph bounds, so block size follows the texture aspect.
+		// Title block: RIGHT 4.5vw, top 6vh (joins the right-hand label
+		// column); glyph height = 0.128 of canvas height (clamp(44,7.2vw,96)px
+		// @720). Baked texture is cropped to glyph bounds, so block size
+		// follows the texture aspect.
 		if (_titleBlock != null && _titleBlock.Texture != null)
 		{
 			var ts = _titleBlock.Texture.GetSize();
 			float aspect = ts.X / (float)Mathf.Max(1, ts.Y);
 			float blockH = 0.128f * s.Y / 0.8f; // glyphs fill ~80% of crop
-			_titleBlock.Position = new Vector2(4.5f * vw, 7.5f * vh);
-			_titleBlock.Size = new Vector2(blockH * aspect, blockH);
+			float blockW = blockH * aspect;
+			_titleBlock.Position = new Vector2(s.X - blockW - 4.5f * vw, 6f * vh);
+			_titleBlock.Size = new Vector2(blockW, blockH);
 			if (_titleSub != null)
-				_titleSub.Position = _titleBlock.Position + new Vector2(4f, blockH * 0.82f);
+				_titleSub.Position = new Vector2(
+					s.X - 4.5f * vw - _titleSub.Size.X,
+					_titleBlock.Position.Y + blockH * 0.82f);
 		}
 
-		// Screen head: left 4.5vw, top 8vh; glyph = 0.0944 of canvas height.
+		// Screen head: RIGHT 4.5vw, below the title block (top 25vh); glyph =
+		// 0.0944 of canvas height. Tagline right-aligned under the glyph.
 		if (_headBlock != null && _headBlock.Texture != null)
 		{
 			var hs = _headBlock.Texture.GetSize();
 			float aspect = hs.X / (float)Mathf.Max(1, hs.Y);
 			float blockH = 0.0944f * s.Y / 0.8f;
-			_headBlock.Position = new Vector2(4.5f * vw, 8f * vh);
-			_headBlock.Size = new Vector2(blockH * aspect, blockH);
+			float blockW = blockH * aspect;
+			_headBlock.Position = new Vector2(s.X - blockW - 4.5f * vw, 25f * vh);
+			_headBlock.Size = new Vector2(blockW, blockH);
 			if (_headTag != null)
-				_headTag.Position = _headBlock.Position + new Vector2(4f, blockH * 0.82f + 4f * fs);
+				_headTag.Position = new Vector2(
+					_headBlock.Position.X + blockW - _headTag.Size.X - 4f,
+					_headBlock.Position.Y + blockH * 0.82f + 4f * fs);
 		}
 
-		// Toast pill: bottom center, bottom:104px @720 (§5).
+		// Toast pill: top center, clear of the title, head, and footer row.
 		_toast.Size = new Vector2(Mathf.Min(560f * fs, s.X * 0.5f), 44 * fs);
 		_toastBg.Size = _toast.Size;
-		_toast.Position = new Vector2((s.X - _toast.Size.X) / 2f, s.Y - 104 * fs - 44 * fs);
+		_toast.Position = new Vector2((s.X - _toast.Size.X) / 2f, 1.5f * vh);
 		_toastBg.Position = _toast.Position;
-
-		// Footer pad: bottom center row of five (§6).
-		float btnW = 150f * fs, btnH = 40f * fs, gap = 10f * fs;
-		float totalW = btnW * 5 + gap * 4;
-		for (int i = 0; i < _footerBtns.Count; i++)
-		{
-			_footerBtns[i].Position = new Vector2((s.X - totalW) / 2f + i * (btnW + gap), s.Y - 52 * fs);
-			_footerBtns[i].Size = new Vector2(btnW, btnH);
-		}
 
 		// Boot overlay bits: PRESS START above the notes, 15vh from bottom (§5).
 		_pressStart.Position = new Vector2((s.X - 320f * fs) / 2f, s.Y * 0.72f);
@@ -741,10 +774,12 @@ public partial class MenuDemo : Node3D
 		_loadTrack.Size = new Vector2(lw, lh);
 		_loadFill.Position = _loadTrack.Position;
 
-		// Panel: right 4vw, top 24vh, width min(430px, 42vw) (§1).
+		// Panel: right 4vw, top 40vh (below the right label column), width
+		// min(430px, 42vw) (§1). Height trimmed so the bottom clears the
+		// centered footer row.
 		float pw = Mathf.Min(430f * fs, s.X * 0.42f);
-		float ph = s.Y * 0.52f;
-		_panelBg.Position = new Vector2(s.X - pw - 4f * vw, 24f * vh);
+		float ph = s.Y * 0.28f;
+		_panelBg.Position = new Vector2(s.X - pw - 4f * vw, 40f * vh);
 		_panelBg.Size = new Vector2(pw, ph);
 		_panelBorder.Position = _panelBg.Position + new Vector2(0, -4 * fs);
 		_panelBorder.Size = new Vector2(pw, 4 * fs);
@@ -835,14 +870,6 @@ public partial class MenuDemo : Node3D
 
 		_tiles.SetAccent(_world.AccentCurrent);
 
-		if (OS.GetEnvironment("VIBE_MENU_SHOTS") != "" && !_scalePrinted && _tiles.Tiles.Count > 0)
-		{
-			_scalePrinted = true;
-			var cam = GetViewport().GetCamera3D();
-			var t0 = _tiles.Tiles[0];
-			GD.Print($"[ScaleProbe] cam={cam.GlobalPosition} fov={cam.Fov} bar0={t0.GlobalPosition} scale={t0.GlobalScale} canvas={GetViewport().GetVisibleRect().Size}");
-		}
-
 		// Credits auto-scroll: 16s linear loop (§5).
 		if (_screen == Screen.Credits && _panelLayer.Visible)
 		{
@@ -887,6 +914,11 @@ public partial class MenuDemo : Node3D
 				orb.SetHover(true);
 				Input.SetDefaultCursorShape(Input.CursorShape.PointingHand);
 			}
+			else if (hit is CrystalButton crystal && crystal.Visible)
+			{
+				crystal.SetHover(true);
+				Input.SetDefaultCursorShape(Input.CursorShape.PointingHand);
+			}
 			else if (hit is Tile3D gridTile && !gridTile.Disabled)
 			{
 				// Hover selects grid bars (§4); footer is HUD now.
@@ -903,6 +935,7 @@ public partial class MenuDemo : Node3D
 			else
 			{
 				foreach (var o in _orbs) o.SetHover(false);
+				foreach (var c in _crystalBtns) c.SetHover(false);
 				Input.SetDefaultCursorShape(Input.CursorShape.Arrow);
 			}
 		}
@@ -915,6 +948,12 @@ public partial class MenuDemo : Node3D
 			{
 				orb.Pulse();
 				orb.ClickAction?.Invoke();
+				return;
+			}
+			if (hit is CrystalButton crystal)
+			{
+				crystal.Pulse();
+				crystal.ClickAction?.Invoke();
 				return;
 			}
 			if (hit is Tile3D tile)
@@ -977,10 +1016,12 @@ public partial class MenuDemo : Node3D
 		private bool _hover;
 		private Vector3 _base;
 		private string _labelText = "";
+		private Label3D? _label;
+		private float _scale = 1f;
 
 		public Action? ClickAction { get; set; }
 
-		public static Orb Create(Vector3 pos, Color tint, string label, Action? action)
+		public static Orb Create(Vector3 pos, Color tint, string label, Action? action, float scale = 1f)
 		{
 			return new Orb
 			{
@@ -990,6 +1031,8 @@ public partial class MenuDemo : Node3D
 				_phase = GD.Randf() * 6.28f,
 				_tint = tint,
 				_labelText = label,
+				_scale = scale,
+				Scale = Vector3.One * scale,
 			};
 		}
 
@@ -1053,27 +1096,32 @@ public partial class MenuDemo : Node3D
 			};
 			AddChild(_halo);
 
-			// Label sprite on the inward side (§5).
-			var labelMesh = new Label3D
+			// Label centered below the orb (footer row layout).
+			_label = new Label3D
 			{
 				Text = _labelText,
-				Position = new Vector3(Position.X < 0 ? 1.18f : -1.18f, 0, 0),
+				Position = new Vector3(0f, -1.05f, 0f),
 				PixelSize = 0.005f,
 				Modulate = Colors.White,
 				Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
 				NoDepthTest = true,
 			};
-			labelMesh.FontSize = 62;
-			AddChild(labelMesh);
+			_label.FontSize = 62;
+			AddChild(_label);
 
 			AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.5f } });
-			if (OS.GetEnvironment("VIBE_MENU_SHOTS") != "")
-				GD.Print($"[Orb] {_labelText} built: pos={GlobalPosition} vis={Visible} inTree={IsInsideTree()} sphereInTree={_sphere.IsInsideTree()}");
 		}
 
 		public void Pulse() => Scale = Vector3.One * 1.25f;
 
 		public void SetHover(bool on) => _hover = on;
+
+		/// <summary>Update the floating label (e.g. music orb shows style).</summary>
+		public void SetLabel(string text)
+		{
+			_labelText = text;
+			if (_label != null) _label.Text = text;
+		}
 
 		public override void _Process(double delta)
 		{
@@ -1083,12 +1131,301 @@ public partial class MenuDemo : Node3D
 			float hoverScale = _hover ? 0.22f : 0f;
 			Vector3 target = _base + new Vector3(0, Mathf.Sin(t * 2.1f + _phase) * 0.09f, hoverZ);
 			GlobalPosition = GlobalPosition.Lerp(target, 1f - Mathf.Exp(-8f * dt));
-			Scale = Scale.Lerp(Vector3.One + Vector3.One * hoverScale, 1f - Mathf.Exp(-8f * dt));
+			Scale = Scale.Lerp(Vector3.One * _scale + Vector3.One * hoverScale * _scale, 1f - Mathf.Exp(-8f * dt));
 			_core.Rotate(Vector3.Up, 2.2f * dt);
 			_ring.RotateObjectLocal(Vector3.Forward, 1.6f * dt);
 			float a = 0.55f + (_hover ? 0.45f : 0f) + Mathf.Sin(t * 2.2f + _phase) * 0.08f;
 			_haloMat.AlbedoColor = new Color(_tint.R, _tint.G, _tint.B, a);
 			_gelMat.AlbedoColor = new Color(_tint.R, _tint.G, _tint.B, _hover ? 1f : 0.92f);
+		}
+	}
+
+	/// <summary>Footer crystal button: ONE faceted mesh (quartz or cone) whose
+	/// shader paints glass outside and flowing liquid inside - a single
+	/// transparent surface, so no nested-transparency sort flicker. The label
+	/// is etched on the front face; hover/click add energy to the liquid.</summary>
+	private sealed partial class CrystalButton : StaticBody3D
+	{
+		private MeshInstance3D _crystalMesh = null!;
+		private MeshInstance3D _fluidMesh = null!;
+		private Label3D _label = null!;
+		private StandardMaterial3D _shellMat = null!;
+		private ShaderMaterial _fluidMat = null!;
+		private bool _hover;
+		private float _clickPulse;
+		private float _prevY;
+		private float _prevVel;
+		private float _tilt;
+		private float _tiltVel;
+		private Color _accentColor;
+		private string _labelText = "";
+		private float _phase;
+		private Vector3 _base;
+		private Shape _shape = Shape.Quartz;
+
+		public Action? ClickAction { get; set; }
+		public string LabelText => _labelText;
+
+		/// <summary>Button silhouette: quartz crystal, up-pointing cone, or
+		/// down-pointing cone (lava-lamp style, liquid fills toward the tip).</summary>
+		public enum Shape { Quartz, ConeUp, ConeDown }
+
+		// Liquid core: flowing bands with an undulating surface line. The glass
+		// shell is a SEPARATE mesh drawn over it; the fluid mesh sits 3cm behind
+		// the shell center so Godot's transparent sort (far-to-near) is stable
+		// and never flips the two layers frame-to-frame (that flip was the
+		// jitter). fillUp=0 for down cones so liquid pools toward the tip.
+		private const string FluidShader = @"
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform vec3 accent : source_color = vec3(0.77, 0.0, 0.42);
+uniform float time = 0.0;
+uniform float boost = 0.0;   // hover + click energy
+uniform vec2 wobble = vec2(0.0); // slosh tilt from movement
+uniform float tilt = 0.0;  // surface lean from container acceleration
+uniform float fillUp = 1.0; // 1 = pool at UV.y=0 end, 0 = at UV.y=1 end
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p)
+{
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+	           mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+void fragment()
+{
+	// v runs from the pooling end toward the tip.
+	float v = mix(1.0 - UV.y, UV.y, fillUp);
+
+	// Undulating surface line that LEANS against container acceleration
+	// (tilt), like liquid in a moving cup.
+	float surface = 0.74 + sin(UV.x * 9.0 + time * 2.2) * 0.035 + boost * 0.04
+		+ tilt * (UV.x - 0.5) * 2.0;
+	float above = smoothstep(surface + 0.05, surface - 0.03, v); // 1 below the line
+
+	// Flowing bands shear slightly with the lean.
+	vec2 p = vec2(UV.x * 3.0 + wobble.x + tilt * 0.5, v * 3.0 - time * 0.9 + wobble.y);
+	float n = noise(p) * 0.65 + noise(p * 2.3 + vec2(time * 0.35, 0.0)) * 0.35;
+
+	vec3 deep = accent * (0.15 + 0.3 * n);
+	vec3 bright = accent * (0.7 + boost * 0.5);
+	vec3 col = mix(deep, bright, above * (0.5 + 0.5 * n));
+	// Sparkle streaks riding the flow (soft pow: hard pow shimmered).
+	col += accent * pow(noise(p * 4.0 + vec2(0.0, -time * 1.6)), 4.0) * 0.4 * above;
+
+	ALBEDO = col;
+	// Filled region reads as opaque liquid; above the meniscus the fluid mesh
+	// stays glassy so the cap shows through to the background.
+	ALPHA = mix(0.25, 0.98, above);
+	EMISSION = col * (0.03 + above * (0.2 + boost * 0.35));
+}
+";
+
+		public static CrystalButton Create(Vector3 pos, string label, Color accent, Action? action) =>
+			Create(pos, label, accent, Shape.Quartz, action);
+
+		public static CrystalButton Create(Vector3 pos, string label, Color accent, Shape shape, Action? action)
+		{
+			return new CrystalButton
+			{
+				_base = pos,
+				Position = pos,
+				_labelText = label,
+				_accentColor = accent,
+				_shape = shape,
+				_phase = GD.Randf() * 6.28f,
+				ClickAction = action,
+			};
+		}
+
+		public override void _Ready()
+		{
+			bool cone = _shape != Shape.Quartz;
+			// Glass shell: faceted quartz crystal or cone (flat-shaded, per-face
+			// vertices) - cut-gem / lava-lamp read. Sized ~20% down from the
+			// first pass so the row clears the menu bars.
+			_crystalMesh = new MeshInstance3D
+			{
+				Mesh = cone ? BuildConeMesh(0.37f, 0.88f) : BuildQuartzMesh(0.34f, 0.92f),
+			};
+			if (_shape == Shape.ConeDown) _crystalMesh.RotationDegrees = new Vector3(180f, 0f, 0f);
+			_shellMat = new StandardMaterial3D
+			{
+				// UNshaded: the shell is a milky glass tint over the liquid.
+				// Lit + low roughness made its specular blow the liquid to
+				// white now that the sort order reliably draws it on top.
+				ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+				Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+				AlbedoColor = new Color(0.92f, 0.96f, 1.0f, 0.1f),
+				// No depth write so the fluid inside always shows through.
+				DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+			};
+			_crystalMesh.MaterialOverride = _shellMat;
+			AddChild(_crystalMesh);
+
+			// Fluid core: narrower silhouette, shader-animated. Sits 3cm BEHIND
+			// the shell center: Godot sorts transparents far-to-near, so this
+			// locks fluid-first / shell-second and kills the sort flicker.
+			_fluidMesh = new MeshInstance3D
+			{
+				Mesh = cone ? BuildConeMesh(0.26f, 0.68f) : BuildQuartzMesh(0.24f, 0.68f),
+				Position = new Vector3(0f, 0f, -0.03f),
+			};
+			if (_shape == Shape.ConeDown) _fluidMesh.RotationDegrees = new Vector3(180f, 0f, 0f);
+			_fluidMat = new ShaderMaterial { Shader = new Shader { Code = FluidShader } };
+			_fluidMat.SetShaderParameter("accent", new Vector3(_accentColor.R, _accentColor.G, _accentColor.B));
+			_fluidMat.SetShaderParameter("fillUp", _shape == Shape.ConeDown ? 0f : 1f);
+			_fluidMesh.MaterialOverride = _fluidMat;
+			AddChild(_fluidMesh);
+
+			// Label etched on the front face. Cones taper, so the label sits
+			// near the wide end: below for an up cone, above for a down cone.
+			float labelY = _shape == Shape.ConeDown ? 0.28f : _shape == Shape.ConeUp ? -0.28f : -0.22f;
+			_label = new Label3D
+			{
+				Text = _labelText,
+				Position = new Vector3(0f, labelY, 0.42f),
+				PixelSize = 0.004f,
+				Modulate = MenuPalette.Hex(0x06263f),
+				Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+				NoDepthTest = true,
+			};
+			_label.FontSize = 44;
+			AddChild(_label);
+
+			// Collision for raycast detection.
+			AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.6f } });
+			_prevY = Position.Y; // seed the slosh integrator (avoids a first-frame spike)
+		}
+
+		/// <summary>Flat-shaded hex cone: hexagonal base fan + side fan to the
+		/// apex, tip UP, centered on the origin. radius = base circumradius.</summary>
+		private static ArrayMesh BuildConeMesh(float radius, float height)
+		{
+			float yBase = -height * 0.5f;
+			var apex = new Vector3(0f, height * 0.5f, 0f);
+			var tris = new List<Vector3>();
+			for (int i = 0; i < 6; i++)
+			{
+				float a0 = i * Mathf.Pi / 3f, a1 = (i + 1) * Mathf.Pi / 3f;
+				var b0 = new Vector3(Mathf.Cos(a0) * radius, yBase, Mathf.Sin(a0) * radius);
+				var b1 = new Vector3(Mathf.Cos(a1) * radius, yBase, Mathf.Sin(a1) * radius);
+				// Side: base -> apex (CCW seen from outside).
+				tris.Add(b0); tris.Add(apex); tris.Add(b1);
+				// Base cap: reversed winding, faces down.
+				tris.Add(b1); tris.Add(new Vector3(0f, yBase, 0f)); tris.Add(b0);
+			}
+			var st = new SurfaceTool();
+			st.Begin(Mesh.PrimitiveType.Triangles);
+			foreach (var v in tris)
+			{
+				// Object-space UVs: v runs base->tip so the fluid's flow and
+				// meniscus map to the cone's height.
+				st.SetUV(new Vector2(
+					(v.X / radius + 1f) * 0.5f,
+					(v.Y / height + 0.5f)));
+				st.AddVertex(v);
+			}
+			st.GenerateNormals(); // flat: every face has its own vertices
+			return st.Commit();
+		}
+
+		/// <summary>Flat-shaded hex prism with a pyramidal tip, centered on the
+		/// origin. radius = hex circumradius, height = total height.</summary>
+		private static ArrayMesh BuildQuartzMesh(float radius, float height)
+		{
+			float bodyTop = height * 0.32f;   // tip starts here
+			float bodyBot = -height * 0.5f;
+			var tris = new List<Vector3>();
+			for (int i = 0; i < 6; i++)
+			{
+				float a0 = i * Mathf.Pi / 3f, a1 = (i + 1) * Mathf.Pi / 3f;
+				var b0 = new Vector3(Mathf.Cos(a0) * radius, bodyBot, Mathf.Sin(a0) * radius);
+				var b1 = new Vector3(Mathf.Cos(a1) * radius, bodyBot, Mathf.Sin(a1) * radius);
+				var t0 = new Vector3(Mathf.Cos(a0) * radius, bodyTop, Mathf.Sin(a0) * radius);
+				var t1 = new Vector3(Mathf.Cos(a1) * radius, bodyTop, Mathf.Sin(a1) * radius);
+				tris.Add(b0); tris.Add(b1); tris.Add(t1);
+				tris.Add(b0); tris.Add(t1); tris.Add(t0);
+			}
+			// Tip: hex fan to the apex. Base: hex fan (reversed winding).
+			var apex = new Vector3(0f, height * 0.5f, 0f);
+			for (int i = 0; i < 6; i++)
+			{
+				float a0 = i * Mathf.Pi / 3f, a1 = (i + 1) * Mathf.Pi / 3f;
+				tris.Add(new Vector3(Mathf.Cos(a0) * radius, bodyTop, Mathf.Sin(a0) * radius));
+				tris.Add(new Vector3(Mathf.Cos(a1) * radius, bodyTop, Mathf.Sin(a1) * radius));
+				tris.Add(apex);
+				tris.Add(new Vector3(Mathf.Cos(a1) * radius, bodyBot, Mathf.Sin(a1) * radius));
+				tris.Add(new Vector3(Mathf.Cos(a0) * radius, bodyBot, Mathf.Sin(a0) * radius));
+				tris.Add(new Vector3(0f, bodyBot, 0f));
+			}
+			var st = new SurfaceTool();
+			st.Begin(Mesh.PrimitiveType.Triangles);
+			foreach (var v in tris)
+			{
+				// Object-space UVs: v runs bottom->top so the fluid shader's
+				// vertical flow/meniscus maps to the crystal's height.
+				st.SetUV(new Vector2(
+					(v.X / radius + 1f) * 0.5f,
+					(v.Y / height + 0.5f)));
+				st.AddVertex(v);
+			}
+			st.GenerateNormals(); // flat: every face has its own vertices
+			return st.Commit();
+		}
+
+		public void SetHover(bool on) => _hover = on;
+
+		/// <summary>Click feedback: pulse the liquid AND jolt the surface so
+		/// it sloshes against the container wall.</summary>
+		public void Pulse()
+		{
+			_clickPulse = 1f;
+			_tiltVel += 2.2f;
+		}
+
+		public override void _Process(double delta)
+		{
+			float t = (float)Time.GetTicksMsec() / 1000f;
+			float dt = Mathf.Min((float)delta, 0.05f);
+
+			// Gentle sway + bob around the base position (no drift). The shell
+			// does NOT spin - the label is etched on its front face - and the
+			// fluid does NOT spin either: its pattern lives in object-space UVs
+			// and spinning popped the bands across flat facets (visible jitter).
+			// The shader's upward flow carries the liquid motion instead.
+			float flip = _shape == Shape.ConeDown ? Mathf.Pi : 0f;
+			var sway = Mathf.Sin(t * 0.9f + _phase) * 0.12f;
+			_crystalMesh.Rotation = new Vector3(flip, sway, 0f);
+			float y = _base.Y + Mathf.Sin(t * 1.5f + _phase) * 0.05f + (_hover ? 0.06f : 0f);
+			GlobalPosition = _base + new Vector3(0f, y - _base.Y, 0f);
+
+			// Liquid physics: the surface leans against container acceleration
+			// via a spring-damper, so bob, hover-lift and clicks all slosh it.
+			float vel = (y - _prevY) / dt;
+			float acc = (vel - _prevVel) / dt;
+			_prevY = y;
+			_prevVel = vel;
+			float target = Mathf.Clamp(-acc * 0.02f, -0.3f, 0.3f);
+			_tiltVel += (target - _tilt) * 26f * dt - _tiltVel * 5.5f * dt;
+			_tilt = Mathf.Clamp(_tilt + _tiltVel * dt, -0.35f, 0.35f);
+
+			// Fluid energy: hover + decaying click pulse; slosh from the bob.
+			// The fluid mesh keeps its flip rotation from _Ready and never
+			// spins (spinning popped the UV bands across flat facets).
+			if (_clickPulse > 0f) _clickPulse = Mathf.Max(0f, _clickPulse - dt * 3.5f);
+			float boost = (_hover ? 0.4f : 0f) + _clickPulse * 0.7f;
+			float bobVel = Mathf.Cos(t * 1.5f + _phase) * 0.05f * 1.5f;
+			_fluidMat.SetShaderParameter("time", t + _phase);
+			_fluidMat.SetShaderParameter("boost", boost);
+			_fluidMat.SetShaderParameter("wobble", new Vector2(bobVel * 2.0f, -bobVel * 3.0f));
+			_fluidMat.SetShaderParameter("tilt", _tilt);
+
+			// Glass shell brightens on hover.
+			float shellAlpha = 0.1f + (_hover ? 0.06f : 0f) + _clickPulse * 0.1f;
+			_shellMat.AlbedoColor = new Color(0.92f, 0.96f, 1.0f, shellAlpha);
 		}
 	}
 }

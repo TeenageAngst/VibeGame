@@ -117,6 +117,11 @@ public partial class MenuWorld : Node3D
 			Name = "Camera",
 			Fov = CamFov,
 			Position = CamBase,
+			// Near 0.05 + far 600 gives a brutal near/far ratio and poor
+			// depth precision at the mountains' distance (~20 units) - the
+			// cone bases jittered against the floor under camera sway.
+			// Near 0.1 is still far closer than any geometry.
+			Near = 0.1f,
 			Far = 600f, // sky sphere radius 120 + camera z must stay inside
 		};
 		AddChild(_camera);
@@ -296,10 +301,13 @@ public partial class MenuWorld : Node3D
 		{
 			float x = -15f + i * 3.8f;
 			float h = heights[i];
+			// Base sits 0.03 ABOVE the floor plane (y=-3.35): exactly
+			// coplanar bases z-fight with the floor and jitter badly under
+			// camera sway. 0.03 units is invisible at this distance.
 			AddChild(new MeshInstance3D
 			{
 				Mesh = FlatConeMesh.Build(h * 0.35f, h, 24),
-				Position = new Vector3(x, -3.35f + h / 2f, depths[i]),
+				Position = new Vector3(x, -3.35f + 0.03f + h / 2f, depths[i]),
 				MaterialOverride = mat,
 			});
 		}
@@ -411,7 +419,7 @@ public partial class MenuWorld : Node3D
 		float visW = 2f * Mathf.Tan(Mathf.DegToRad(CamFov) * 0.5f) * CamBase.Z * aspect;
 		return new MenuLayout(
 			Mathf.Min(2.55f, visW / 2f - BarW / 2f - 0.55f) * -1f, // barX = -min(2.55, visW/2 - BAR_W/2 - 0.55)
-			1.05f,                                                  // topY
+			1.9f,                                                   // topY (raised: footer shapes live at the bottom)
 			Mathf.Min(3.35f, visW / 2f - 2.2f),                     // hero x
 			Mathf.Min(visW / 2f - 0.85f, 6.4f));                    // orb x
 	}

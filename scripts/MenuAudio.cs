@@ -24,7 +24,7 @@ public partial class MenuAudio : Node
 	private float[] _dnbPcm = Array.Empty<float>();
 	private float[] _gabbaPcm = Array.Empty<float>();
 
-	private MusicStyle _style = MusicStyle.Dnb;
+	private MusicStyle _style = MusicStyle.Off;
 	private int _musicVol = 80;
 	private int _sfxVol = 80;
 	private int _sfxCursor;
