@@ -89,7 +89,7 @@ public partial class Main : Node2D
 		cropSprite.Texture = _cropStageTex[(int)CropKind.Corn][0];
 		cropSprite.Visible = false; // Empty until planted; SyncPlotVisual shows it
 		cropSprite.Centered = false;
-		cropSprite.Offset = IsoGrid.TileOffset();
+		cropSprite.Offset = IsoGrid.FootOffset();
 		cropSprite.Position = Vector2.Zero;
 
 		ReserveCell(cell);

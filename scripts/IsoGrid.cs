@@ -59,6 +59,18 @@ public static class IsoGrid
 	// every sprite are balanced around the current convention.
 	public const float TileDiamondDrop = 58f;
 
+	// The offset for STANDING things whose art carries its feet at
+	// y=480 in a 256x512 frame (crops, gather nodes, trees/decor,
+	// showcase props, critters, villagers): 480 - 422 = 58 =
+	// TileDiamondDrop, so the feet land on the VISIBLE diamond center
+	// — the same line the plot border and target ring sit on. Owner
+	// alignment pass 2026-12-19: before this, feet lines were scattered
+	// across +0 (NPCs, player shadow), +40 with a +40 x bias (critters),
+	// ~+70 (player body) and +96 (crops/gather), and everything read as
+	// floating or offset from its tile. Requires sprite scale 1; a
+	// scaled sprite drifts its feet by (scale - 1) * 58.
+	public static Vector2 FootOffset() => new(-128, -422);
+
 	// Clamp a fractional grid position into one rect: the rect's cells
 	// span [min - 0.5, max + 0.5] in continuous grid space, so adjacent
 	// rects (farm edge / corridor edge) meet exactly and the player can

@@ -334,7 +334,7 @@ public partial class Main : Node2D
 			Texture = texture,
 			Position = IsoGrid.GridToWorld(gx, gy),
 			Centered = false,
-			Offset = IsoGrid.TileOffset()
+			Offset = IsoGrid.FootOffset()
 		};
 		world.AddChild(sprite);
 	}
@@ -373,7 +373,9 @@ public partial class Main : Node2D
 			Modulate = modulate,
 			Position = IsoGrid.GridToWorld(gx, gy),
 			Centered = false,
-			Offset = IsoGrid.TileOffset(),
+			// Standing art (trees) and props alike sit on the feet line;
+			// scaled decor drifts a few px — acceptable for dim props.
+			Offset = IsoGrid.FootOffset(),
 			Scale = new Vector2(scale, scale)
 		};
 		world.AddChild(sprite);

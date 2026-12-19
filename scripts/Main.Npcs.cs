@@ -46,20 +46,21 @@ public partial class Main : Node2D
 	{
 		var home = IsoGrid.GridToWorld(homeGx, homeGy);
 		var node = new Node2D { Name = $"Npc_{name}", Position = home };
-		// Villager sprites are 256x512 with feet at y≈480; anchor the
-		// feet on the tile, same as the exotic critter sprite.
+		// Villager sprites are 256x512 with feet at y≈480; FootOffset
+		// lands those feet on the visible diamond center, the same line
+		// as crops, critters and the target ring.
 		var sprite = new Sprite2D
 		{
 			Texture = texture,
 			Centered = false,
-			Offset = new Vector2(-128, -480)
+			Offset = IsoGrid.FootOffset()
 		};
 		node.AddChild(sprite);
 		// Floating name tag above the head.
 		var nameLabel = new Label
 		{
 			Text = name,
-			Position = new Vector2(-60, -545),
+			Position = new Vector2(-60, -487),
 			Size = new Vector2(120, 30),
 			HorizontalAlignment = HorizontalAlignment.Center
 		};

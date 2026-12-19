@@ -51,7 +51,7 @@ public partial class Main : Node2D
 			Modulate = modulate,
 			Position = IsoGrid.GridToWorld(gx, gy),
 			Centered = false,
-			Offset = IsoGrid.TileOffset()
+			Offset = IsoGrid.FootOffset()
 		};
 		GetNode<Node2D>("World").AddChild(sprite);
 		_gatherNodes.Add(new GatherNode

@@ -59,11 +59,17 @@ shape = SubResource("CircleShape2D_player")
 
 [node name="Shadow" type="Polygon2D" parent="World/Player"]
 color = Color(0, 0, 0, 0.22)
+; feet line: shadow under the boots (visible diamond center), not at the
+; node origin — see IsoGrid.FootOffset / TileDiamondDrop
+position = Vector2(0, 58)
 polygon = PackedVector2Array(58, 0, 54, 10, 41, 20, 22, 26, 0, 28, -22, 26, -41, 20, -54, 10, -58, 0, -54, -10, -41, -20, -22, -26, 0, -28, 22, -26, 41, -20, 54, -10)
 
 [node name="Body" type="AnimatedSprite2D" parent="World/Player"]
 centered = true
-offset = Vector2(0, -80)
+; feet at the visible diamond center (+58): measured idle feet row puts
+; the old -80 at ~+70, so -92 seats the boots on the tile (verify via
+; playtest/shots/alignment-*.png; see IsoGrid.FootOffset)
+offset = Vector2(0, -92)
 scale = Vector2(1.45, 1.45)
 
 [node name="Camera2D" type="Camera2D" parent="World/Player"]

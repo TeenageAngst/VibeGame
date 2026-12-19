@@ -84,23 +84,28 @@ public partial class Main : Node2D
 	private void AddCritter(string name, int gx, int gy, int hp, float speed,
 		float wanderRadius, Texture2D texture, float scale = 1f)
 	{
-		var home = IsoGrid.GridToWorld(gx, gy) + new Vector2(40, 40);
+		var home = IsoGrid.GridToWorld(gx, gy);
 		var node = new Node2D { Name = $"Critter_{name}", Position = home };
 		// Soft ground shadow: the critter sprites have none baked in.
+		// Sits on the feet line (visible diamond center), not the node
+		// origin, so the grounding cue stays under the critter.
 		var shadow = new Polygon2D
 		{
 			Color = new Color(0, 0, 0, 0.2f),
-			Polygon = ShadowEllipse(30f * scale, 13f * scale)
+			Polygon = ShadowEllipse(30f * scale, 13f * scale),
+			Position = new Vector2(0, IsoGrid.TileDiamondDrop)
 		};
 		node.AddChild(shadow);
-		// One side-on idle frame, 256x512 with feet at y=480. Scaling
-		// keeps that foot point on the node origin, and FlipH turns
-		// the critter around as it walks.
+		// One side-on idle frame, 256x512 with feet at y=480; FootOffset
+		// puts those feet on the visible diamond center (TileDiamondDrop
+		// below the node origin, the logical tile anchor). Scale must
+		// stay 1: a scaled sprite drifts its feet by (scale - 1) * 58.
+		// FlipH turns the critter around as it walks.
 		var sprite = new Sprite2D
 		{
 			Texture = texture,
 			Centered = false,
-			Offset = new Vector2(-128, -480),
+			Offset = IsoGrid.FootOffset(),
 			Scale = new Vector2(scale, scale)
 		};
 		node.AddChild(sprite);
