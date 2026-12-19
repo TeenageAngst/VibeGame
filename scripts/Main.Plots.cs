@@ -62,7 +62,7 @@ public partial class Main : Node2D
 		world.AddChild(plotSprite);
 
 		plotSprite.Position = IsoGrid.GridToWorld(cell.X, cell.Y);
-		plotSprite.Texture = _texFarmland;
+		plotSprite.Texture = GroundTexture(GroundTerrain.Tilled, _influenceTier, GroundVariant(cell));
 		plotSprite.Centered = false;
 		plotSprite.Offset = IsoGrid.TileOffset();
 
@@ -251,7 +251,7 @@ public partial class Main : Node2D
 
 	private void SyncPlotVisual(Plot plot)
 	{
-		plot.Sprite.Texture = _texFarmland;
+		plot.Sprite.Texture = GroundTexture(GroundTerrain.Tilled, _influenceTier, GroundVariant(plot.Grid));
 		var tint = Influence.Tint(_influenceTier);
 		var stages = _cropStageTex[(int)plot.Kind];
 		switch (plot.State)

@@ -443,10 +443,10 @@ public partial class Main : Node2D
 
 	// The art-family texture for a terrain at a given influence tier and
 	// v1/v2 variant. The exotic grove has no family tile and keeps the
-	// generated one; every other terrain reads its [family, terrain,
-	// variant] cell from the bank, falling back to v1 when that pair has
-	// no v2 file (23 of 24 v2s on disk; only tilled-rows/scifi lacks one,
-	// and it is not banked).
+	// generated one; every other terrain — including the tilled-rows read
+	// by plots (Main.Plots.cs) — reads its [family, terrain, variant] cell
+	// from the bank, falling back to v1 when that pair has no v2 file
+	// (23 of 24 v2s on disk; only tilled-rows/scifi lacks one).
 	private Texture2D GroundTexture(GroundTerrain terrain, int tier, int variant)
 	{
 		if (terrain == GroundTerrain.Exotic) return _texGroundExotic;

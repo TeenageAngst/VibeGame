@@ -201,26 +201,26 @@ public partial class Main : Node2D
 	// 2026-12-16): tier 0 cute, 1 fantasy, 2 diablo, 3 scifi. One texture
 	// bank indexed [family, terrain, variant]; variant 0 is the v1 keeper,
 	// 1 the v2 alternation (null where no v2 file exists on disk — 19 of
-	// 24 v2s shipped — and pickers fall back to v1). BuildGround seeds each
+	// the 20 banked pairs have one; only tilled-rows/scifi lacks it — and
+	// pickers fall back to v1). BuildGround seeds each
 	// cell with the current-tier texture at its checkerboard parity and
 	// ApplyInfluenceVisuals() re-textures every ground cell live on tier
 	// change, re-picking the SAME stored parity in the new family so the
 	// v1/v2 pattern survives a tier-up. Visual only — no gameplay change.
 	// The exotic grove has no family tile (keeps _texGroundExotic at every
-	// tier). Grass and tilled-rows exist on disk (v1 and v2) but no cell
-	// maps to them yet: farm/village cells use the farm tile, plots stay on
-	// the Kenney farmland (owner deferred plots/fences/crops to a later
-	// round), so they are not banked.
-	private enum GroundTerrain { Farm, Path, Forest, Mine, Exotic }
+	// tier). Tilled plots read the tilled-rows family from this bank too
+	// (owner decision 2026-12-19, M1: Main.Plots.cs routes both plot
+	// texture sites through GroundTexture). Grass exists on disk (v1 and
+	// v2) but no cell maps to it yet, so it stays unbanked.
+	private enum GroundTerrain { Farm, Path, Forest, Mine, Tilled, Exotic }
 
 	private static readonly string[] GroundFamilyNames = { "cute", "fantasy", "diablo", "scifi" };
-	private static readonly string[] GroundTerrainNames = { "farm", "gravel-path", "forest-floor", "mine-stone" };
+	private static readonly string[] GroundTerrainNames = { "farm", "gravel-path", "forest-floor", "mine-stone", "tilled-rows" };
 	private const int GroundVariants = 2; // 0 = v1 keeper, 1 = v2 alternation
 	// v2 slots stay null where no v2 file exists; GroundTexture falls back.
 	private readonly Texture2D?[,,] _groundFamilyTex =
 		new Texture2D?[GroundFamilyNames.Length, GroundTerrainNames.Length, GroundVariants];
 
-	private Texture2D _texFarmland = null!;
 	// Every crop kind's four fitted growth stages, [kind][stage] — the
 	// comfy ladders in art/_generated/clean (comfy-crop-<stem>-stage1..4,
 	// fitted to the 256x512 / feet-at-480 character contract by
@@ -381,7 +381,6 @@ public partial class Main : Node2D
 		// Off-farm background reads as dark grass, never grey void.
 		RenderingServer.SetDefaultClearColor(new Color(0.10f, 0.17f, 0.10f));
 
-		_texFarmland = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/dirtFarmland_E.png");
 		// Corn's four growth stages: fitted derivatives of the keyed
 		// art/objects/raw rolls (sources untouched), written to the
 		// generated-clean folder by art/_scripts/fit_sprite.py.
