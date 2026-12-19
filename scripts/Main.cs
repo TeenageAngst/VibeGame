@@ -290,7 +290,14 @@ public partial class Main : Node2D
 
 	public override void _Ready()
 	{
-		DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
+		// Shot-driver runs (VIBE_MAIN_SHOTS set) stay windowed so the
+		// capture never takes over the screen — same convention as
+		// MenuDemo's VIBE_MENU_SHOTS gate.
+		var shotsMode = OS.GetEnvironment("VIBE_MAIN_SHOTS") != "";
+		if (shotsMode) DisplayServer.WindowSetSize(new Vector2I(1280, 720));
+		DisplayServer.WindowSetMode(shotsMode
+			? DisplayServer.WindowMode.Windowed
+			: DisplayServer.WindowMode.Fullscreen);
 		_player = GetNode<CharacterBody2D>("World/Player");
 		_playerBody = GetNode<AnimatedSprite2D>("World/Player/Body");
 		_playerBody.SpriteFrames = Grab3dCharacter.Build("android");
@@ -474,6 +481,12 @@ public partial class Main : Node2D
 		ApplyInfluenceVisuals();
 		UpdateUi();
 		ApplyBootState();
+		// One-shot capture driver for shot runs (VIBE_MAIN_SHOTS=1);
+		// inert in normal runs. See MainShotDriver.cs.
+		if (OS.GetEnvironment("VIBE_MAIN_SHOTS") != "")
+		{
+			AddChild(new MainShotDriver());
+		}
 	}
 
 	public override void _PhysicsProcess(double delta)
