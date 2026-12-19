@@ -112,6 +112,14 @@ public partial class Main : Node2D
 			var variant = GroundVariant(cell);
 			var tile = new Sprite2D
 			{
+				Name = $"Ground_{cell.X}_{cell.Y}",
+				// Ground plane lives at ZIndex -1 so it always sorts
+				// behind standing entities regardless of Y-sort tie
+				// order (village quadrant drew a tile OVER the player
+				// on a same-Y tie; farm did not — owner-reported
+				// 2026-12-19). Entities keep ZIndex 0 and y-sort
+				// among themselves.
+				ZIndex = -1,
 				Texture = GroundTexture(terrain, _influenceTier, variant),
 				Position = IsoGrid.GridToWorld(cell.X, cell.Y),
 				Centered = false,

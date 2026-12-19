@@ -59,7 +59,26 @@ public partial class MainShotDriver : Node
 			if (shadow != null) shadow.Color = new Color(1f, 0f, 0f, 0.85f);
 			_player.AddChild(Dot(new Vector2(0, IsoGrid.TileDiamondDrop), Colors.Cyan));
 			_player.AddChild(Dot(Vector2.Zero, Colors.Orange));
-			GD.Print($"driver: player={_player.Position} shadow={shadow?.GlobalPosition}");
+			// Paint the four candidate diamonds around the player so a
+			// single capture shows WHICH tile overlaps the character and
+			// where the feet line sits relative to the art.
+			var grid = IsoGrid.WorldToGrid(_player.Position);
+			var pc = new Vector2I(Mathf.RoundToInt(grid.X), Mathf.RoundToInt(grid.Y));
+			var tints = new (int dx, int dy, Color c)[]
+			{
+				(0, 0, new Color(0.2f, 1f, 0.2f)),
+				(1, 0, new Color(0.2f, 0.4f, 1f)),
+				(0, 1, new Color(1f, 0.2f, 1f)),
+				(1, 1, new Color(1f, 1f, 0.2f)),
+			};
+			foreach (var (dx, dy, c) in tints)
+			{
+				var t = GetTree().CurrentScene.GetNodeOrNull<Sprite2D>(
+					$"World/Ground_{pc.X + dx}_{pc.Y + dy}");
+				if (t != null) t.Modulate = c;
+				else GD.PrintErr($"driver: tile {pc.X + dx},{pc.Y + dy} not found");
+			}
+			GD.Print($"driver: player={_player.Position} cell={pc} shadow={shadow?.GlobalPosition}");
 		}
 		// Calibration hook: override the Body offset for one capture so a
 		// known delta measures the sprite offset/scale mapping (see the
