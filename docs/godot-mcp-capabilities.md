@@ -79,40 +79,40 @@ tools; everything mutating/destructive is forbidden (confirmed or not).
 | godot_runtime_get_game_scene_tree | LIVE hierarchy | ✅ |
 | godot_runtime_get_game_output | game console ring (prints/errors) | ✅ |
 | godot_runtime_read_property | one-shot live property read | ✅ |
-| godot_runtime_find_ui_elements | locate Controls by name/text + rect | — |
-| godot_runtime_monitor_property / _get_property_samples | per-frame property capture (dedupe by default) | — |
+| godot_runtime_find_ui_elements | locate Controls by name/text + rect | ✅ |
+| godot_runtime_monitor_property / _get_property_samples | per-frame property capture (dedupe by default) | ⚠️ capture starts (`monitoring: true`); sample polling not completed in survey |
 | godot_runtime_capture_game_screenshot | base64 PNG of game frame | ⚠️ returns base64 in result — do NOT call from agent context |
-| godot_runtime_run_and_capture | headless run + capture | ❌ here: godot binary not on PATH |
+| godot_runtime_run_and_capture | headless run + capture | ✅ (needs GODOT_MCP_GODOT_BIN; never-quitting game → timed_out:true, zero errors) |
 | godot_runtime_get_velocity_at_point / _physics_space_query | physics read-back | — (see physics section) |
 
 ## input
 
 | tool | purpose | verified |
 |---|---|---|
-| godot_input_simulate_key | key press/release (keycode+physical) | — |
-| godot_input_simulate_action | InputMap action press/release | — |
-| godot_input_simulate_mouse | move/click | — |
-| godot_input_play_sequence | replay event list with delays | — |
-| godot_input_record / _stop_recording | capture real input for replay | — |
-| godot_input_get_stats | injected/acknowledged counts | — |
+| godot_input_simulate_key | key press/release (keycode+physical) | ✅ |
+| godot_input_simulate_action | InputMap action press/release | ✅ |
+| godot_input_simulate_mouse | move/click | ✅ |
+| godot_input_play_sequence | replay event list with delays | ✅ |
+| godot_input_record / _stop_recording | capture real input for replay | ✅ (captures injected events too — injection reaches the real input pipeline) |
+| godot_input_get_stats | injected/acknowledged counts | ✅ (sequence events don't count toward `injected`) |
 
 ## testing
 
 | tool | purpose | verified |
 |---|---|---|
-| godot_testing_run_test_scenario | play + events + assertions in one call | ✅ (passed:true with 3 assertions; wrong assertion → passed:false w/ actual) |
-| godot_testing_assert_node_state | single live assertion | ✅ (inside scenario) |
+| godot_testing_run_test_scenario | play + events + assertions in one call | ✅ (passed:true with 3 assertions) |
+| godot_testing_assert_node_state | single live assertion | ✅ (wrong expectation → passed:false with `actual` populated) |
 | godot_testing_run_tests | project test runner | — |
-| godot_testing_run_stress_test | random-input fuzz | — |
+| godot_testing_run_stress_test | random-input fuzz | — (on request only) |
 | godot_testing_compare_screenshots | base64 image diff | — |
 
 ## scripts
 
 | tool | purpose | verified |
 |---|---|---|
-| godot_scripts_read / _list / _get_for_node | read GDScript | — |
+| godot_scripts_read / _list / _get_for_node | read GDScript | ✅ (read + list; no binary needed) |
 | godot_scripts_write / _patch | write/patch GDScript | — (forbidden for agent) |
-| godot_scripts_get_parse_errors | parse check a script | — |
+| godot_scripts_get_parse_errors | parse check a script | ✅ (needs GODOT_MCP_GODOT_BIN) |
 
 ## debugger (play session required)
 
@@ -146,14 +146,31 @@ visual_shader (11, ≥4.8), project_scaffold (1), composite (4).
 
 ## Known environment quirks (VibeGame, 2026-12-19)
 
-- `run_and_capture` / parse-check need the Godot **binary on PATH** —
-  absent here (Downloads install); use editor play sessions instead.
+- Server env (set in the OpenCode MCP entry):
+  `GODOT_MCP_GODOT_BIN` → Godot console exe (unlocks parse-check +
+  headless run), `GODOT_MCP_PROJECT_DIR` → `D:\VibeGame` (parse-check
+  fallback when the bridge is down).
+- **Config reloads can orphan server processes.** After editing
+  opencode.json, check for zombies holding :9080
+  (`Get-NetTCPConnection -LocalPort 9080` + match PIDs to
+  `godot-editor-mcp` command lines); kill them or the new server logs
+  `bridge_bind_error` and reports the bridge offline while a peer looks
+  connected. Symptom combo: `bridge_connected: false` + non-null
+  `bridge_bind_error` in `godot_health_check`.
+- Server restart (config edit) **resets enabled toolsets** to core +
+  inspection — re-enable what you need.
+- After `godot_enable_toolset`, the Code Mode catalog only refreshes on the
+  **next** `tools.search` call — search again before calling the new tool.
 - First play after editor restart: C# rebuild → use `setup_ms ≥ 8000`;
-  play_scene may TIMEOUT once while the session still starts.
+  play_scene may TIMEOUT once while the session still starts. Probe readers
+  fail with `runtime_probe not connected` for a few seconds after play
+  starts — settle, then retry once.
 - Repeated play/stop cycles can exhaust debugger client caps → probe stops
   connecting → restart editor.
 - Probe requires the `MCPRuntimeProbe` autoload (registered).
 - One MCP server instance can own the :9080 bridge listener at a time.
+- The editor addon stops retrying the bridge after a while — after any
+  server-side outage, restart the editor if the bridge stays offline.
 
 ## Dispatch
 
