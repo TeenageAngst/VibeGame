@@ -119,22 +119,24 @@ tools; everything mutating/destructive is forbidden (confirmed or not).
 | tool | purpose | verified |
 |---|---|---|
 | godot_debugger_set_breakpoint / _remove_ / _clear | breakpoints by file:line | — |
-| godot_debugger_force_break | pause game next frame | — |
+| godot_debugger_force_break | pause game next frame | ✅ (`breaked: true`) |
 | godot_debugger_step_into / _over / _out | stepping | — |
-| godot_debugger_continue_execution | resume | — |
-| godot_debugger_evaluate_expression | eval in running game's global scope | — |
+| godot_debugger_continue_execution | resume | ✅ (`running: true`) |
+| godot_debugger_evaluate_expression | eval in running game's global scope | ✅ (works while breaked: `1+1` → 2) |
 | godot_debugger_get_stack_frames / _get_frame_variables | paused-frame stack/vars | ❌ on Godot 4.7 by design (#677 — engine serves its own debugger only) |
 
 ## batch / analysis / profiling / physics / editor
 
 | tool | purpose | verified |
 |---|---|---|
-| godot_batch_find_nodes_by_type | find live/editor nodes by type | — |
-| godot_batch_set_property / _cross_scene_set_property | batch mutations | — (forbidden for agent) |
+| godot_batch_find_nodes_by_type | find nodes by type (param: `node_type`) | ✅ (searches the ACTIVE EDITOR scene — Main.tscn nodes not found while MenuDemo.tscn was open) |
+| godot_batch_set_property / _cross_scene_set_property | batch mutations | ✅ dry_run (noop receipt, `undoable: true`) |
 | godot_batch_get_dependencies | dependency analysis | — |
-| godot_analysis_* (10 tools) | unused/orphaned resources, signal flow, circular deps, project stats/structure/integrity | — |
-| godot_profiling_get_performance_monitors / _get_editor_performance | FPS/draw calls/memory (game or editor) | — |
-| godot_physics_setup_body / _setup_collision / _set_layers / _add_raycast | physics authoring | — (forbidden for agent) |
+| godot_analysis_project_stats | scene/script/resource/node counts | ✅ (9 scenes, 60 scripts, 1303 resources) |
+| godot_analysis_* (other 9) | signal flow, circular deps, integrity | — |
+| godot_profiling_get_performance_monitors / _get_editor_performance | FPS/draw calls/memory (game or editor) | ✅ (editor: 145 fps, 233 draw calls) |
+| godot_physics_setup_body / _setup_collision / _set_layers / _add_raycast | physics authoring | ✅ dry_run shape (validates node against ACTIVE EDITOR scene; param is `properties: {}`) |
+| godot_runtime_physics_space_query | physics space queries | ❌ on Godot 4.7 (4.8+ API — `intersect_ray_into` UNSUPPORTED) |
 | godot_editor_capture_screenshot | base64 PNG of editor viewport | ⚠️ same base64 caveat as game screenshot |
 
 ## Authoring toolsets (all forbidden for the playtest agent)
