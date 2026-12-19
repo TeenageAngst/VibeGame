@@ -35,11 +35,13 @@ Load the `godot-getting-started` / `godot-playtest-and-debug` /
 ### DDT pipeline for Godot work
 1. Implement the change.
 2. Dispatch the **playtester** agent (`subagent` tool, `agent: "playtester"`,
-   global at `~/.config/opencode/agent/playtester.md`): change description +
+   global at `~/.config/opencode/agents/playtester.md`): change description +
    expected behaviors + scene + project root. It first-passes the change
    against the live game and returns a PASS/FAIL/INCONCLUSIVE/BUSY verdict.
 3. Fix anything it FAILs; re-dispatch until PASS (it is report-only — it
-   never edits).
+   never edits). INCONCLUSIVE usually means the environment (editor restart
+   needed — see `docs/godot-mcp.md` restart checklist); BUSY means a play
+   session is running — wait for it to end, then re-dispatch.
 4. Hand off to the owner for the hands-on playtest (the feel check).
 5. Only after owner confirmation, write lock-in tests. Then PR.
 

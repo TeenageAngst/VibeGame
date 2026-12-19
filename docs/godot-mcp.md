@@ -52,9 +52,9 @@ by default. Before calling any gated tool:
 destructive tools (delete/overwrite, `register_autoload`) require
 `confirm=True`. Read-only tools need neither.
 
-**Toolsets enabled so far:** `runtime`, `input`, `testing`, `editor`,
-`resources_edit` (plus always-on `core`/`inspection`). Gating is per MCP
-server session — a fresh server process starts with only core+inspection.
+**Toolsets enabled so far:** tracked live by `godot_list_toolsets()` — the
+only authoritative source (a server restart resets gating to core +
+inspection).
 
 ## Workflow: playtest loop
 
@@ -73,8 +73,8 @@ godot_runtime_stop_scene()
 
 Smoke test ("does it run at all"): `godot_debug_workflow(scene=...,
 expected_timeout=true)` — games that never quit always time out; a timeout
-is success. Note: `run_and_capture` headless mode is **unavailable** here
-(the Godot binary is not on PATH; see Gotchas).
+is success. Headless `run_and_capture` and parse-checks work here via the
+`GODOT_MCP_GODOT_BIN` env var in the MCP config (see Gotchas).
 
 ## Workflow: screenshots
 
@@ -94,7 +94,7 @@ prefer: user looks at the editor window directly, or display images via
 ## Workflow: playtest agent
 
 A portable first-pass playtester agent lives at
-`~/.config/opencode/agent/playtester.md` (global, project-agnostic).
+`~/.config/opencode/agents/playtester.md` (global, project-agnostic).
 Dispatch it via the `subagent` tool with `agent: "playtester"`, giving it:
 change description, expected behaviors, scene path, project root. It plays
 the game through MCP, verifies behaviors via state assertions (no
@@ -125,11 +125,12 @@ Capability matrix and quirks: `docs/godot-mcp-capabilities.md`.
    editor's debugger session limits ("max client limits reached" in the
    editor log). Symptom: probe stops connecting even with the autoload
    registered. **Fix: restart the Godot editor.**
-7. **`godot-editor-mcp` is not on PATH.** The exe lives at
-   `C:\Users\wooho\AppData\Roaming\Python\Python313\Scripts\`. Same for the
-   Godot editor itself:
-   `C:\Users\wooho\Downloads\Godot_v4.7.2-stable_mono_win64\...\Godot_v4.7.2-stable_mono_win64.exe`
-   (add to PATH if headless runs become desirable).
+7. **Binaries are not on PATH.** `godot-editor-mcp` exe:
+   `C:\Users\wooho\AppData\Roaming\Python\Python313\Scripts\`. Godot editor:
+   `C:\Users\wooho\Downloads\Godot_v4.7.2-stable_mono_win64\...\Godot_v4.7.2-stable_mono_win64.exe`.
+   The MCP config sets `GODOT_MCP_GODOT_BIN` (console exe — unlocks
+   parse-check + headless run) and `GODOT_MCP_PROJECT_DIR` (parse-check
+   fallback when the bridge is down).
 8. **C# project:** `csharp_build: false` until the first play; GDScript
    works regardless. C# changes need a build before runtime.
 9. **Editing `project.godot` while the editor is open is unsafe** — the

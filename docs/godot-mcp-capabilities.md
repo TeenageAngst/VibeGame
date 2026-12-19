@@ -1,8 +1,9 @@
 # godot-mcp capability matrix
 
-Live survey of the godot-editor-mcp server (v2026.12.11, contract 4.1.6),
-verified against VibeGame / Godot 4.7.2-stable on 2026-12-19. Living
-document: re-verify a section when the server or addon version changes.
+Live survey of the godot-editor-mcp server (package v2026.12.11,
+serverInfo 4.1.6, contract_version 1), verified against VibeGame /
+Godot 4.7.2-stable on 2026-12-19. Living document: re-verify a section
+when the server or addon version changes.
 
 Legend: ✅ verified live · ⚠️ works with caveats · ❌ broken/unsupported ·
 — not yet verified (schemas are fetchable at runtime via
@@ -21,6 +22,11 @@ visual_shader (11, ≥4.8), project_scaffold (1), composite (4).
 Bundles: `author`, `playtest`, `ship` (enable_toolset accepts them).
 
 ## Safety classes (server-declared)
+
+Counts depend on which toolsets are enabled at query time — the survey
+caught read_only 39 / mutating 5 / destructive 4 / runtime 13 with a
+partial toolset set; a fully-enabled server reports more. The classes and
+their membership are stable; the numbers are not.
 
 - **read_only** (39): health/info/describe/list tools, all `inspection_*`,
   `editor_capture_screenshot`, runtime *readers* (`is_playing`,
@@ -56,6 +62,7 @@ tools; everything mutating/destructive is forbidden (confirmed or not).
 | godot_checkpoint_create / _restore | named editor checkpoints | — |
 | godot_vcs_snapshot / godot_vcs_restore | file snapshots / restore | — |
 | godot_check_for_updates | server update check | — |
+| godot_read_resource | read a godot:// context resource by URI | — |
 
 ## inspection (enabled by default)
 
@@ -134,7 +141,7 @@ tools; everything mutating/destructive is forbidden (confirmed or not).
 | godot_batch_get_dependencies | dependency analysis | — |
 | godot_analysis_project_stats | scene/script/resource/node counts | ✅ (9 scenes, 60 scripts, 1303 resources) |
 | godot_analysis_* (other 9) | signal flow, circular deps, integrity | — |
-| godot_profiling_get_performance_monitors / _get_editor_performance | FPS/draw calls/memory (game or editor) | ✅ (editor: 145 fps, 233 draw calls) |
+| godot_profiling_get_performance_monitors / _get_editor_performance | FPS/draw calls/memory (game or editor) | ✅ editor-side (145 fps, 233 draw calls); game-side during play not separately evidenced |
 | godot_physics_setup_body / _setup_collision / _set_layers / _add_raycast | physics authoring | ✅ dry_run shape (validates node against ACTIVE EDITOR scene; param is `properties: {}`) |
 | godot_runtime_physics_space_query | physics space queries | ❌ on Godot 4.7 (4.8+ API — `intersect_ray_into` UNSUPPORTED) |
 | godot_editor_capture_screenshot | base64 PNG of editor viewport | ⚠️ same base64 caveat as game screenshot |
@@ -197,3 +204,8 @@ its file.
   play_scene, no session started, no cleanup needed, honest report. Found
   one schema gap (FAIL behavior under a PASS verdict when the dispatch
   framed failure as expected) — rule added to the agent file.
+- **Permission enforcement**: `permissions: [{action: edit, effect: deny}]`
+  (V2 frontmatter; also `shell` denied) removes write/edit/shell from the
+  agent's toolset at provisioning — verified by dispatching it and asking
+  it to write a file: no write tool existed to call, no file created.
+  Report-only is enforced mechanically, not just by prompt.
