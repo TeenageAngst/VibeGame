@@ -369,9 +369,9 @@ public partial class Main : Node2D
 		var world = GetNode<Node2D>("World");
 		var bushTint = new Color(0.25f, 0.55f, 0.25f);
 		AddDecor(world, _texHayBales, bushTint, -14, -1);
-		AddDecor(world, _texHayBales, bushTint, -19, 4);
+		AddDecor(world, _texHayBales, bushTint, -15, 1);
 		AddDecor(world, _texHayBales, bushTint, -17, -2);
-		AddDecor(world, _texHayBales, bushTint, -20, 3);
+		AddDecor(world, _texHayBales, bushTint, -18, -1);
 		AddDecor(world, _texLadder, Colors.White, 5, -13);
 		AddDecor(world, _texSack, new Color(0.6f, 0.6f, 0.65f), -2, -15);
 		AddDecor(world, _texHayBales, new Color(0.55f, 0.55f, 0.6f), 1, -18);
@@ -405,34 +405,98 @@ public partial class Main : Node2D
 		var world = GetNode<Node2D>("World");
 		AddDecor(world, _texTreeFarm, Colors.White, -6, -6);
 		AddDecor(world, _texTreeOak, Colors.White, -19, -1);
-		AddDecor(world, _texTreePine, Colors.White, -19, 4);
+		AddDecor(world, _texTreePine, Colors.White, -19, 2);
 		AddDecor(world, _texTreeExotic, Colors.White, -1, 16);
 	}
 
-	// The walkable rects: the farm, forest, village and mines always;
-	// the exotic corridor and grove only once the gate is open.
-	private List<Rect2I> WalkableRects()
+	// Perimeter fences sit across the centre of each outer cell (grid coord
+	// min / max). Stopping entities this far inside the rail keeps boots and
+	// shadows off the fence rails and out of the void.
+	private const float FenceInset = 0.25f;
+
+	// Corridor side rails run along the OUTER edge of the corridor's two
+	// outer cell rows (the cells span [c - 0.5, c + 0.5]), so the lane is
+	// not narrowed toward the corridor centre: both tile-row centre lines
+	// stay walkable. Stopping this far in from the outer cell edge keeps
+	// the same clearance from the rail that FenceInset keeps in rooms.
+	private const float CorridorSideInset = 0.25f;
+
+	private static Rect2 RoomBounds(Rect2I rect, float inset = FenceInset)
 	{
-		var rects = new List<Rect2I>
-			{ FarmRect, ForestRect, ForestCorridor, VillageRect, VillagePath, MinesRect, MinesCorridor };
-		if (ExoticGateOpen())
-		{
-			rects.Add(ExoticRect);
-			rects.Add(ExoticCorridor);
-		}
-		return rects;
+		var minX = rect.Position.X + inset;
+		var maxX = rect.End.X - 1f - inset;
+		var minY = rect.Position.Y + inset;
+		var maxY = rect.End.Y - 1f - inset;
+		return new Rect2(minX, minY, maxX - minX, maxY - minY);
 	}
 
-	// Nearest point in the walkable union: the player can never leave
-	// the ground, and every outer edge is a fence, so no walkable edge
-	// leads into void.
+	// A corridor's open ends extend into the inner bounds of the two rooms it
+	// joins so doorway transitions are seamless, while its two fenced sides
+	// stay CorridorSideInset inside the outer cell edges (the full two-tile
+	// lane, so walking along either tile row passes the corridor mouth).
+	private static Rect2 CorridorBounds(Rect2I rect, bool horizontal, float inset = FenceInset)
+	{
+		const float side = 0.5f - CorridorSideInset;
+		if (horizontal)
+		{
+			var minX = rect.Position.X - 1f - inset;
+			var maxX = rect.End.X + inset;
+			var minY = rect.Position.Y - side;
+			var maxY = rect.End.Y - 1f + side;
+			return new Rect2(minX, minY, maxX - minX, maxY - minY);
+		}
+		else
+		{
+			var minX = rect.Position.X - side;
+			var maxX = rect.End.X - 1f + side;
+			var minY = rect.Position.Y - 1f - inset;
+			var maxY = rect.End.Y + inset;
+			return new Rect2(minX, minY, maxX - minX, maxY - minY);
+		}
+	}
+
+	private List<Rect2> WalkableBounds()
+	{
+		var bounds = new List<Rect2>
+		{
+			RoomBounds(FarmRect),
+			RoomBounds(ForestRect),
+			CorridorBounds(ForestCorridor, horizontal: true),
+			RoomBounds(VillageRect),
+			CorridorBounds(VillagePath, horizontal: true),
+			RoomBounds(MinesRect),
+			CorridorBounds(MinesCorridor, horizontal: false),
+		};
+		if (ExoticGateOpen())
+		{
+			bounds.Add(RoomBounds(ExoticRect));
+			bounds.Add(CorridorBounds(ExoticCorridor, horizontal: false));
+		}
+		return bounds;
+	}
+
+	private static Vector2 ClampToBounds(Vector2 grid, Rect2 bounds)
+	{
+		return new Vector2(
+			Mathf.Clamp(grid.X, bounds.Position.X, bounds.End.X),
+			Mathf.Clamp(grid.Y, bounds.Position.Y, bounds.End.Y));
+	}
+
+	private static Vector2 ClampToRoom(Vector2 grid, Rect2I roomRect, float inset = FenceInset)
+	{
+		return ClampToBounds(grid, RoomBounds(roomRect, inset));
+	}
+
+	// Nearest point in the fence-inset walkable union: the player stops
+	// cleanly inside perimeter fences and walks smoothly through bridge
+	// openings without clipping rails or hanging over the void.
 	private Vector2 ClampToWalkable(Vector2 grid)
 	{
 		var best = grid;
 		var bestDist = float.MaxValue;
-		foreach (var rect in WalkableRects())
+		foreach (var bounds in WalkableBounds())
 		{
-			var p = IsoGrid.ClampToRect(grid, rect);
+			var p = ClampToBounds(grid, bounds);
 			var d = p.DistanceSquaredTo(grid);
 			if (d < bestDist)
 			{
@@ -522,6 +586,212 @@ public partial class Main : Node2D
 		{
 			plot.Sprite.Modulate = PlotModulate(tint);
 			SyncPlotVisual(plot);
+		}
+	}
+
+	// ---- Tamed-helper routing -------------------------------------------
+	// The walkable union is rooms joined by corridors, so a straight line
+	// between two rooms can cross a fence. Nearest-point clamping would pin
+	// a helper walking that line against the fence, so a helper instead
+	// steers along a route of corridor-lane waypoints: from its current
+	// region to the corridor mouth, down the lane centre, out the far mouth,
+	// and on to the destination. Every leg is a straight segment that stays
+	// inside the walkable bounds.
+
+	// Region ids: rooms 0..4 match the area ids; corridors 5..8.
+	private const int RegionFarm = 0;
+	private const int RegionForest = 1;
+	private const int RegionMines = 2;
+	private const int RegionExotic = 3;
+	private const int RegionVillage = 4;
+	private const int RegionForestCorridor = 5;
+	private const int RegionVillagePath = 6;
+	private const int RegionMinesCorridor = 7;
+	private const int RegionExoticCorridor = 8;
+
+	private static int HelperRegion(Vector2 grid)
+	{
+		// Corridors first: their continuous span meets the rooms exactly at
+		// the shared edge, so a point on that line counts as the corridor.
+		if (IsoGrid.ContainsGridPoint(ForestCorridor, grid)) return RegionForestCorridor;
+		if (IsoGrid.ContainsGridPoint(VillagePath, grid)) return RegionVillagePath;
+		if (IsoGrid.ContainsGridPoint(MinesCorridor, grid)) return RegionMinesCorridor;
+		if (IsoGrid.ContainsGridPoint(ExoticCorridor, grid)) return RegionExoticCorridor;
+		if (IsoGrid.ContainsGridPoint(ForestRect, grid)) return RegionForest;
+		if (IsoGrid.ContainsGridPoint(VillageRect, grid)) return RegionVillage;
+		if (IsoGrid.ContainsGridPoint(MinesRect, grid)) return RegionMines;
+		if (IsoGrid.ContainsGridPoint(ExoticRect, grid)) return RegionExotic;
+		return RegionFarm;
+	}
+
+	private static List<int> RegionNeighbours(int region)
+	{
+		return region switch
+		{
+			RegionFarm => new List<int> { RegionForestCorridor, RegionMinesCorridor, RegionExoticCorridor },
+			RegionForestCorridor => new List<int> { RegionFarm, RegionForest },
+			RegionForest => new List<int> { RegionForestCorridor, RegionVillagePath },
+			RegionVillagePath => new List<int> { RegionForest, RegionVillage },
+			RegionVillage => new List<int> { RegionVillagePath },
+			RegionMinesCorridor => new List<int> { RegionFarm, RegionMines },
+			RegionMines => new List<int> { RegionMinesCorridor },
+			RegionExoticCorridor => new List<int> { RegionFarm, RegionExotic },
+			_ => new List<int> { RegionExoticCorridor },
+		};
+	}
+
+	// First step on the shortest region path from -> to (BFS on the tree).
+	private static int NextRegionToward(int from, int to)
+	{
+		var prev = new Dictionary<int, int> { [to] = to };
+		var queue = new Queue<int>();
+		queue.Enqueue(to);
+		while (queue.Count > 0)
+		{
+			var r = queue.Dequeue();
+			foreach (var n in RegionNeighbours(r))
+			{
+				if (prev.ContainsKey(n)) continue;
+				prev[n] = r;
+				queue.Enqueue(n);
+			}
+		}
+		return prev.TryGetValue(from, out var next) ? next : to;
+	}
+
+	// Grid point where a helper enters or leaves a region: lane-centre
+	// points just inside corridors, and points just inside room doorways.
+	private static Vector2 PortalPoint(int from, int next)
+	{
+		var corridor = from >= RegionForestCorridor ? from : next;
+		var room = from >= RegionForestCorridor ? next : from;
+		var inCorridor = next == corridor;
+		switch (corridor)
+		{
+			case RegionForestCorridor: // gx -13..-9, lane centre gy 3.5
+				if (room == RegionForest) return inCorridor ? new Vector2(-13f, 3.5f) : new Vector2(-14.5f, 3.5f);
+				return inCorridor ? new Vector2(-9f, 3.5f) : new Vector2(-7.5f, 3.5f);
+			case RegionVillagePath: // gx -23..-21, lane centre gy 3.5
+				if (room == RegionVillage) return inCorridor ? new Vector2(-23f, 3.5f) : new Vector2(-24.5f, 3.5f);
+				return inCorridor ? new Vector2(-21f, 3.5f) : new Vector2(-19.5f, 3.5f);
+			case RegionMinesCorridor: // gy -11..-9, lane centre gx 1.5
+				if (room == RegionMines) return inCorridor ? new Vector2(1.5f, -11f) : new Vector2(1.5f, -12.5f);
+				return inCorridor ? new Vector2(1.5f, -9f) : new Vector2(1.5f, -7.5f);
+			default: // Exotic corridor gy 12..14, lane centre gx 1.5
+				if (room == RegionExotic) return inCorridor ? new Vector2(1.5f, 14f) : new Vector2(1.5f, 15.5f);
+				return inCorridor ? new Vector2(1.5f, 12f) : new Vector2(1.5f, 10.5f);
+		}
+	}
+
+	// How close (world px) a helper must get to its room-side doorway point
+	// before heading through the doorway.
+	private const float HelperWaypointReach = 12f;
+
+	// World-space point a helper at 'from' should walk straight toward to
+	// reach 'dest': dest itself when both are in the same region, otherwise
+	// the portal into the next region on the route. Leaving a room for a
+	// corridor, it first walks to the room-side doorway point, so the
+	// diagonal never clips the fence beside the doorway; from there the
+	// segment through the doorway runs straight down the lane.
+	private static Vector2 HelperSteerPoint(Vector2 from, Vector2 dest)
+	{
+		var grid = IsoGrid.WorldToGrid(from);
+		// Just inside a room's doorway the continuous region already reads as
+		// the room, but a straight line from there to a destination off the
+		// lane can clip the fence beside the doorway. Finish entering through
+		// the room-side doorway point first.
+		var throat = DoorwayThroatPoint(grid);
+		// Only while entering: a helper leaving through this doorway is bound
+		// for the corridor beyond it and must not be pulled back inside.
+		if (throat.HasValue && from.DistanceTo(dest) > HelperWaypointReach
+			&& !LeavingThroughDoorway(grid, dest, throat.Value))
+		{
+			var throatWorld = IsoGrid.GridToWorld(throat.Value.X, throat.Value.Y);
+			if (from.DistanceTo(throatWorld) > HelperWaypointReach)
+				return throatWorld;
+		}
+		var a = HelperRegion(grid);
+		var b = HelperRegion(IsoGrid.WorldToGrid(dest));
+		if (a == b) return dest;
+		var next = NextRegionToward(a, b);
+		if (a < RegionForestCorridor && next >= RegionForestCorridor)
+		{
+			var door = PortalPoint(next, a); // room-side doorway point
+			var doorWorld = IsoGrid.GridToWorld(door.X, door.Y);
+			if (from.DistanceTo(doorWorld) > HelperWaypointReach
+				&& !InDoorwayApproach(IsoGrid.WorldToGrid(from), a, next))
+				return doorWorld;
+		}
+		var p = PortalPoint(a, next);
+		return IsoGrid.GridToWorld(p.X, p.Y);
+	}
+
+	private static bool LeavingThroughDoorway(Vector2 grid, Vector2 dest, Vector2 throat)
+	{
+		var a = HelperRegion(grid);
+		var b = HelperRegion(IsoGrid.WorldToGrid(dest));
+		if (a == b || a >= RegionForestCorridor) return false;
+		var next = NextRegionToward(a, b);
+		if (next < RegionForestCorridor) return false;
+		var door = PortalPoint(next, a);
+		return door.DistanceTo(throat) < 0.01f;
+	}
+
+	// If 'grid' sits in a room's doorway throat — inside the room's
+	// continuous span but outside its fence-inset inner bound, in front of a
+	// corridor mouth — the room-side doorway point to pass through.
+	private static Vector2? DoorwayThroatPoint(Vector2 grid)
+	{
+		const float laneLo = 2.75f, laneHi = 4.25f;
+		const float vlaneLo = 0.75f, vlaneHi = 2.25f;
+		var inLane = grid.Y >= laneLo && grid.Y <= laneHi;
+		var inVLane = grid.X >= vlaneLo && grid.X <= vlaneHi;
+		// Forest east door (forest corridor) and west door (village path).
+		if (IsoGrid.ContainsGridPoint(ForestRect, grid) && inLane)
+		{
+			if (grid.X > ForestRect.End.X - 1f - FenceInset) return new Vector2(-14.5f, 3.5f);
+			if (grid.X < ForestRect.Position.X + FenceInset) return new Vector2(-19.5f, 3.5f);
+		}
+		if (IsoGrid.ContainsGridPoint(VillageRect, grid) && inLane
+			&& grid.X > VillageRect.End.X - 1f - FenceInset) return new Vector2(-24.5f, 3.5f);
+		if (IsoGrid.ContainsGridPoint(FarmRect, grid))
+		{
+			if (inLane && grid.X < FarmRect.Position.X + FenceInset) return new Vector2(-7.5f, 3.5f);
+			if (inVLane && grid.Y < FarmRect.Position.Y + FenceInset) return new Vector2(1.5f, -7.5f);
+			if (inVLane && grid.Y > FarmRect.End.Y - 1f - FenceInset) return new Vector2(1.5f, 10.5f);
+		}
+		if (IsoGrid.ContainsGridPoint(MinesRect, grid) && inVLane
+			&& grid.Y > MinesRect.End.Y - 1f - FenceInset) return new Vector2(1.5f, -12.5f);
+		if (IsoGrid.ContainsGridPoint(ExoticRect, grid) && inVLane
+			&& grid.Y < ExoticRect.Position.Y + FenceInset) return new Vector2(1.5f, 15.5f);
+		return null;
+	}
+
+	// The strip of a room directly in front of a corridor doorway, as deep
+	// as the room-side doorway point: from anywhere in it the straight
+	// segment to the corridor-side portal stays inside the doorway opening.
+	private static bool InDoorwayApproach(Vector2 grid, int room, int corridor)
+	{
+		const float laneLo = 2.75f, laneHi = 4.25f; // gy 3..4 lanes, side inset
+		const float vlaneLo = 0.75f, vlaneHi = 2.25f; // gx 1..2 lanes, side inset
+		switch (corridor)
+		{
+			case RegionForestCorridor:
+				return room == RegionForest
+					? grid.X >= -15.5f && grid.Y >= laneLo && grid.Y <= laneHi
+					: grid.X <= -6.5f && grid.Y >= laneLo && grid.Y <= laneHi;
+			case RegionVillagePath:
+				return room == RegionVillage
+					? grid.X >= -25.5f && grid.Y >= laneLo && grid.Y <= laneHi
+					: grid.X <= -18.5f && grid.Y >= laneLo && grid.Y <= laneHi;
+			case RegionMinesCorridor:
+				return room == RegionMines
+					? grid.Y >= -13.5f && grid.X >= vlaneLo && grid.X <= vlaneHi
+					: grid.Y <= -6.5f && grid.X >= vlaneLo && grid.X <= vlaneHi;
+			default:
+				return room == RegionExotic
+					? grid.Y <= 16.5f && grid.X >= vlaneLo && grid.X <= vlaneHi
+					: grid.Y >= 9.5f && grid.X >= vlaneLo && grid.X <= vlaneHi;
 		}
 	}
 }

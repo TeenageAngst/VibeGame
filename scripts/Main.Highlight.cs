@@ -13,6 +13,7 @@ public partial class Main : Node2D
 	private float _highlightPulse;
 	private Node2D _targetMarker = null!;
 	private Line2D _targetRing = null!;
+	private PanelContainer _targetPill = null!;
 	private Label _targetLabel = null!;
 
 	private void BuildTargetHighlight()
@@ -38,18 +39,32 @@ public partial class Main : Node2D
 		};
 		_targetMarker.AddChild(_targetRing);
 
+		var pillStyle = new StyleBoxFlat
+		{
+			BgColor = new Color(0.06f, 0.06f, 0.09f, 0.86f),
+			BorderColor = new Color(0.55f, 0.55f, 0.65f, 0.6f)
+		};
+		pillStyle.SetBorderWidthAll(1);
+		pillStyle.SetCornerRadiusAll(6);
+		pillStyle.SetContentMargin(Side.Left, 10);
+		pillStyle.SetContentMargin(Side.Right, 10);
+		pillStyle.SetContentMargin(Side.Top, 4);
+		pillStyle.SetContentMargin(Side.Bottom, 4);
+
+		_targetPill = new PanelContainer { Name = "TargetPill" };
+		_targetPill.AddThemeStyleboxOverride("panel", pillStyle);
+
 		_targetLabel = new Label
 		{
 			Name = "TargetLabel",
-			Position = new Vector2(-110, -110),
-			Size = new Vector2(220, 30),
 			HorizontalAlignment = HorizontalAlignment.Center,
 			VerticalAlignment = VerticalAlignment.Center
 		};
-		_targetLabel.AddThemeFontSizeOverride("font_size", 18);
-		_targetLabel.AddThemeConstantOverride("outline_size", 6);
+		_targetLabel.AddThemeFontSizeOverride("font_size", 22);
+		_targetLabel.AddThemeConstantOverride("outline_size", 4);
 		_targetLabel.AddThemeColorOverride("font_outline_color", Colors.Black);
-		_targetMarker.AddChild(_targetLabel);
+		_targetPill.AddChild(_targetLabel);
+		_targetMarker.AddChild(_targetPill);
 
 		GetNode<Node2D>("World").AddChild(_targetMarker);
 	}
@@ -90,14 +105,16 @@ public partial class Main : Node2D
 			north
 		};
 
-		// The building label rides above the footprint's top-most (north)
-		// corner; existing kinds keep their fixed offsets.
-		_targetLabel.Position = target.Kind switch
+		// Size the pill to its current text and centre it cleanly above the
+		// target/player so it never overlaps sprites or fences.
+		_targetPill.ResetSize();
+		var halfW = _targetPill.Size.X * 0.5f;
+		_targetPill.Position = target.Kind switch
 		{
-			TargetKind.Npc => new Vector2(-110, -520),
-			TargetKind.Critter => new Vector2(-110, -140),
-			TargetKind.Building => north + new Vector2(-110, -46),
-			_ => new Vector2(-110, -110)
+			TargetKind.Npc => new Vector2(-halfW, -256),
+			TargetKind.Critter => new Vector2(-halfW, -155),
+			TargetKind.Building => north + new Vector2(-halfW, -56),
+			_ => new Vector2(-halfW, -180)
 		};
 
 		var color = target.Kind == TargetKind.Critter

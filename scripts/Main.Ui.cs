@@ -69,12 +69,16 @@ public partial class Main : Node2D
 	// hunting for which text box changed.
 	private void BuildMessageFeed()
 	{
-		_feedBox = new VBoxContainer { Name = "MessageFeed" };
+		_feedBox = new VBoxContainer
+		{
+			Name = "MessageFeed",
+			GrowHorizontal = Control.GrowDirection.Begin
+		};
 		_feedBox.SetAnchorsPreset(Control.LayoutPreset.TopRight);
 		_feedBox.OffsetLeft = -460;
 		_feedBox.OffsetTop = 148;
-		_feedBox.OffsetRight = -16;
-		_feedBox.OffsetBottom = 340;
+		_feedBox.OffsetRight = -20;
+		_feedBox.OffsetBottom = 360;
 		GetNode<CanvasLayer>("UI").AddChild(_feedBox);
 	}
 
@@ -84,7 +88,9 @@ public partial class Main : Node2D
 		{
 			Text = message,
 			AutowrapMode = TextServer.AutowrapMode.WordSmart,
-			HorizontalAlignment = HorizontalAlignment.Right
+			HorizontalAlignment = HorizontalAlignment.Right,
+			SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+			CustomMinimumSize = new Vector2(440, 0)
 		};
 		label.AddThemeFontSizeOverride("font_size", 18);
 		label.AddThemeColorOverride("font_outline_color", Colors.Black);
@@ -130,19 +136,38 @@ public partial class Main : Node2D
 	// The only permanent instructional text: the menu keys.
 	private void BuildHelpAffordance()
 	{
+		var style = new StyleBoxFlat
+		{
+			BgColor = new Color(0.06f, 0.06f, 0.09f, 0.72f)
+		};
+		style.SetCornerRadiusAll(6);
+		style.SetContentMargin(Side.Left, 10);
+		style.SetContentMargin(Side.Right, 10);
+		style.SetContentMargin(Side.Top, 4);
+		style.SetContentMargin(Side.Bottom, 4);
+
+		var panel = new PanelContainer
+		{
+			Name = "HelpAffordancePanel",
+			GrowHorizontal = Control.GrowDirection.Begin,
+			GrowVertical = Control.GrowDirection.Begin
+		};
+		panel.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
+		panel.OffsetRight = -16;
+		panel.OffsetBottom = -16;
+		panel.AddThemeStyleboxOverride("panel", style);
+
 		_helpAffordance = new Label
 		{
 			Name = "HelpAffordance",
 			Text = "Tab — menu · M — pause",
 			HorizontalAlignment = HorizontalAlignment.Right
 		};
-		_helpAffordance.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
-		_helpAffordance.OffsetLeft = -260;
-		_helpAffordance.OffsetTop = -38;
-		_helpAffordance.OffsetRight = -16;
-		_helpAffordance.OffsetBottom = -16;
 		_helpAffordance.AddThemeFontSizeOverride("font_size", 16);
-		_helpAffordance.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.6f));
-		GetNode<CanvasLayer>("UI").AddChild(_helpAffordance);
+		_helpAffordance.AddThemeColorOverride("font_color", new Color(0.95f, 0.95f, 0.95f, 0.92f));
+		_helpAffordance.AddThemeColorOverride("font_outline_color", Colors.Black);
+		_helpAffordance.AddThemeConstantOverride("outline_size", 3);
+		panel.AddChild(_helpAffordance);
+		GetNode<CanvasLayer>("UI").AddChild(panel);
 	}
 }

@@ -682,7 +682,7 @@ public partial class Main : Node2D
 		// Pushing on the locked exotic gate: say why, throttled so it
 		// does not spam the status line every frame.
 		if (!ExoticGateOpen() && _gateFlashTimer <= 0
-			&& attempted.Y > 11.5f && attempted.X >= 0.5f && attempted.X <= 2.5f
+			&& attempted.Y > FarmRect.End.Y - 1f - FenceInset && attempted.X >= 0.5f && attempted.X <= 2.5f
 			&& dir.Y > 0)
 		{
 			Flash("A strange stillness bars the way south. The farm must change first (Influence 25).");
