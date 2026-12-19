@@ -18,10 +18,12 @@ script = ExtResource("1_main")
 [node name="World" type="Node2D" parent="."]
 y_sort_enabled = true
 
-[node name="Ground" type="Node2D" parent="World"]
-y_sort_enabled = true
-
-[node name="Home" type="Sprite2D" parent="World/Ground"]
+; Ground node retired 2026-12-19: ground tiles are added to World at
+; runtime so World's Y-sort interleaves ground and entities by true Y
+; (a single Ground node sorted the whole ground layer at Y=0 and drew
+; it OVER every entity with Y < 0 — village/forest/mines). Home (the
+; farm house) lives in World so it sorts against entities too.
+[node name="Home" type="Sprite2D" parent="World"]
 position = Vector2(-132, -74)
 texture = ExtResource("6_planks")
 centered = false

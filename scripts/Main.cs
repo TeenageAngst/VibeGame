@@ -156,7 +156,6 @@ public partial class Main : Node2D
 	// clockwise from east: 0 E, 1 SE, 2 S, 3 SW, 4 W, 5 NW, 6 N, 7 NE.
 	private AnimatedSprite2D _playerBody = null!;
 	private int _playerFacing = 2;
-	private Node2D _ground = null!;
 	private Sprite2D _homeSprite = null!;
 	private Label _titleLabel = null!;
 	private Label _energyLabel = null!;
@@ -302,8 +301,7 @@ public partial class Main : Node2D
 		_playerBody = GetNode<AnimatedSprite2D>("World/Player/Body");
 		_playerBody.SpriteFrames = Grab3dCharacter.Build("android");
 		_playerBody.Play($"idle_{Grab3dCharacter.FacingNames[_playerFacing]}");
-		_ground = GetNode<Node2D>("World/Ground");
-		_homeSprite = GetNode<Sprite2D>("World/Ground/Home");
+		_homeSprite = GetNode<Sprite2D>("World/Home");
 
 		BuildDialoguePanel();
 		BuildShopPanel();

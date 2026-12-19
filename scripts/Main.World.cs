@@ -86,6 +86,13 @@ public partial class Main : Node2D
 
 		foreach (var cell in _groundCells)
 		{
+			// Tiles are direct children of World so World's Y-sort
+			// interleaves ground and entities by true Y. While they sat
+			// in the single Ground node (sort position Y=0), every entity
+			// with Y < 0 — village, west forest, north mines — drew
+			// UNDER the whole ground layer: tiles overlapped the
+			// character (owner-reported, 2026-12-19).
+			var world = GetNode<Node2D>("World");
 			// Terrain per cell picks the art-family texture (the Area below
 			// still drives the tint). Seeded at the current tier so a save
 			// loaded mid-tier boots into the right art; tier changes
@@ -119,7 +126,7 @@ public partial class Main : Node2D
 				|| !_groundCells.Contains(cell + Vector2I.Down)
 				|| !_groundCells.Contains(cell + Vector2I.Left)
 				|| !_groundCells.Contains(cell + Vector2I.Right);
-			_ground.AddChild(tile);
+			world.AddChild(tile);
 			_groundTiles.Add(new GroundTile
 			{
 				Sprite = tile,
