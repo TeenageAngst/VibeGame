@@ -176,4 +176,13 @@ visual_shader (11, ≥4.8), project_scaffold (1), composite (4).
 
 ## Dispatch
 
-(filled by Task 4)
+Verified 2026-12-19: the `subagent` tool **accepts custom agent names** —
+dispatching `agent: "playtester"` (defined at
+`~/.config/opencode/agent/playtester.md`) works; no `general`-agent fallback
+needed. The probe agent (`mode: subagent` frontmatter, minimal body) was
+accepted and answered, then deleted.
+
+The playtester agent file is global and portable (no project paths — grep-
+verified). It receives change description, expected behaviors, scene, and
+project root per dispatch, and returns the fixed report schema defined in
+its file.
