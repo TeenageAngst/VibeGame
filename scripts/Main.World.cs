@@ -369,9 +369,9 @@ public partial class Main : Node2D
 		var world = GetNode<Node2D>("World");
 		var bushTint = new Color(0.25f, 0.55f, 0.25f);
 		AddDecor(world, _texHayBales, bushTint, -14, -1);
-		AddDecor(world, _texHayBales, bushTint, -19, 4);
+		AddDecor(world, _texHayBales, bushTint, -15, 1);
 		AddDecor(world, _texHayBales, bushTint, -17, -2);
-		AddDecor(world, _texHayBales, bushTint, -20, 3);
+		AddDecor(world, _texHayBales, bushTint, -18, -1);
 		AddDecor(world, _texLadder, Colors.White, 5, -13);
 		AddDecor(world, _texSack, new Color(0.6f, 0.6f, 0.65f), -2, -15);
 		AddDecor(world, _texHayBales, new Color(0.55f, 0.55f, 0.6f), 1, -18);
@@ -405,7 +405,7 @@ public partial class Main : Node2D
 		var world = GetNode<Node2D>("World");
 		AddDecor(world, _texTreeFarm, Colors.White, -6, -6);
 		AddDecor(world, _texTreeOak, Colors.White, -19, -1);
-		AddDecor(world, _texTreePine, Colors.White, -19, 4);
+		AddDecor(world, _texTreePine, Colors.White, -19, 2);
 		AddDecor(world, _texTreeExotic, Colors.White, -1, 16);
 	}
 
@@ -423,16 +423,86 @@ public partial class Main : Node2D
 		return rects;
 	}
 
-	// Nearest point in the walkable union: the player can never leave
-	// the ground, and every outer edge is a fence, so no walkable edge
-	// leads into void.
+	// Perimeter fences sit across the centre of each outer cell (grid coord
+	// min / max). Stopping entities this far inside the rail keeps boots and
+	// shadows off the fence rails and out of the void, while leaving a clean
+	// lane down the middle of every 2-tile bridge corridor.
+	private const float FenceInset = 0.25f;
+
+	private static Rect2 RoomBounds(Rect2I rect, float inset = FenceInset)
+	{
+		var minX = rect.Position.X + inset;
+		var maxX = rect.End.X - 1f - inset;
+		var minY = rect.Position.Y + inset;
+		var maxY = rect.End.Y - 1f - inset;
+		return new Rect2(minX, minY, maxX - minX, maxY - minY);
+	}
+
+	// A corridor's open ends extend into the inner bounds of the two rooms it
+	// joins so doorway transitions are seamless, while its two fenced sides
+	// stay inset inside the bridge rails.
+	private static Rect2 CorridorBounds(Rect2I rect, bool horizontal, float inset = FenceInset)
+	{
+		if (horizontal)
+		{
+			var minX = rect.Position.X - 1f - inset;
+			var maxX = rect.End.X + inset;
+			var minY = rect.Position.Y + inset;
+			var maxY = rect.End.Y - 1f - inset;
+			return new Rect2(minX, minY, maxX - minX, maxY - minY);
+		}
+		else
+		{
+			var minX = rect.Position.X + inset;
+			var maxX = rect.End.X - 1f - inset;
+			var minY = rect.Position.Y - 1f - inset;
+			var maxY = rect.End.Y + inset;
+			return new Rect2(minX, minY, maxX - minX, maxY - minY);
+		}
+	}
+
+	private List<Rect2> WalkableBounds()
+	{
+		var bounds = new List<Rect2>
+		{
+			RoomBounds(FarmRect),
+			RoomBounds(ForestRect),
+			CorridorBounds(ForestCorridor, horizontal: true),
+			RoomBounds(VillageRect),
+			CorridorBounds(VillagePath, horizontal: true),
+			RoomBounds(MinesRect),
+			CorridorBounds(MinesCorridor, horizontal: false),
+		};
+		if (ExoticGateOpen())
+		{
+			bounds.Add(RoomBounds(ExoticRect));
+			bounds.Add(CorridorBounds(ExoticCorridor, horizontal: false));
+		}
+		return bounds;
+	}
+
+	private static Vector2 ClampToBounds(Vector2 grid, Rect2 bounds)
+	{
+		return new Vector2(
+			Mathf.Clamp(grid.X, bounds.Position.X, bounds.End.X),
+			Mathf.Clamp(grid.Y, bounds.Position.Y, bounds.End.Y));
+	}
+
+	private static Vector2 ClampToRoom(Vector2 grid, Rect2I roomRect, float inset = FenceInset)
+	{
+		return ClampToBounds(grid, RoomBounds(roomRect, inset));
+	}
+
+	// Nearest point in the fence-inset walkable union: the player stops
+	// cleanly inside perimeter fences and walks smoothly through bridge
+	// openings without clipping rails or hanging over the void.
 	private Vector2 ClampToWalkable(Vector2 grid)
 	{
 		var best = grid;
 		var bestDist = float.MaxValue;
-		foreach (var rect in WalkableRects())
+		foreach (var bounds in WalkableBounds())
 		{
-			var p = IsoGrid.ClampToRect(grid, rect);
+			var p = ClampToBounds(grid, bounds);
 			var d = p.DistanceSquaredTo(grid);
 			if (d < bestDist)
 			{

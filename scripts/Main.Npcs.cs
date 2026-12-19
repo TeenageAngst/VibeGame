@@ -56,13 +56,17 @@ public partial class Main : Node2D
 			Offset = IsoGrid.FootOffset()
 		};
 		node.AddChild(sprite);
-		// Floating name tag above the head.
+		// Floating name tag right above the head. Villager sprites are 256x512
+		// with head top at y=250; FootOffset (-128, -422) puts head top at
+		// node-local y=-172, so y=-210 seats the 30px label cleanly above the hat.
 		var nameLabel = new Label
 		{
 			Text = name,
-			Position = new Vector2(-60, -487),
+			Position = new Vector2(-60, -210),
 			Size = new Vector2(120, 30),
-			HorizontalAlignment = HorizontalAlignment.Center
+			HorizontalAlignment = HorizontalAlignment.Center,
+			ZIndex = 80,
+			ZAsRelative = false
 		};
 		nameLabel.AddThemeFontSizeOverride("font_size", 20);
 		nameLabel.AddThemeColorOverride("font_color", new Color(1f, 0.95f, 0.7f));
@@ -166,8 +170,8 @@ public partial class Main : Node2D
 	private static Vector2 ClampNpcPosition(Vector2 world, Rect2I homeRect)
 	{
 		var grid = IsoGrid.WorldToGrid(world);
-		grid = IsoGrid.ClampToRect(grid, VillageRect);
 		grid = IsoGrid.ClampToRect(grid, homeRect);
+		grid = ClampToRoom(grid, VillageRect);
 		return IsoGrid.GridToWorld(grid.X, grid.Y);
 	}
 

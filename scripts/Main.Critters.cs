@@ -24,6 +24,7 @@ public partial class Main : Node2D
 		public int MaxHp;
 		public float Speed;
 		public float WanderRadius;
+		public Rect2I HomeArea;
 		public bool Alive = true;
 		public double RespawnTimer;
 		public bool Tamed;
@@ -65,24 +66,24 @@ public partial class Main : Node2D
 	private void BuildCritters()
 	{
 		// Farm critter: the thicket critter in the thicket.
-		AddCritter("thicket critter", 3, 0, 3, 40f, 100f, _texCritterThicket);
+		AddCritter("thicket critter", 3, 0, 3, 40f, 100f, _texCritterThicket, FarmRect);
 		// Forest critter: the mossback, fast and fragile.
-		AddCritter("mossback", -17, 2, 2, 55f, 120f, _texCritterMossback);
+		AddCritter("mossback", -17, 2, 2, 55f, 120f, _texCritterMossback, ForestRect);
 		// Mines critter: the pebbleback, slow and tough.
-		AddCritter("pebbleback", 2, -15, 4, 30f, 120f, _texCritterPebbleback);
+		AddCritter("pebbleback", 2, -15, 4, 30f, 120f, _texCritterPebbleback, MinesRect);
 		// Exotic critter: the starling, fast and tough.
-		AddCritter("starling", 2, 18, 5, 65f, 120f, _texCritterStarling);
+		AddCritter("starling", 2, 18, 5, 65f, 120f, _texCritterStarling, ExoticRect);
 		// New comfy creature wanderers: the boar charges the forest
 		// west, the cursed scarecrow haunts the forest edge, and the
 		// rot-husk shuffles the mines. Slower/tougher than their faster
 		// neighbours, per the critter HP/speed bands already in use.
-		AddCritter("gnash-boar", -22, 6, 5, 60f, 110f, _texCritterBoar);
-		AddCritter("cursed-scarecrow", -14, 4, 4, 35f, 80f, _texCritterScarecrow);
-		AddCritter("rot-husk", 0, -18, 4, 30f, 90f, _texCritterRotHusk);
+		AddCritter("gnash-boar", -18, 1, 5, 60f, 110f, _texCritterBoar, ForestRect);
+		AddCritter("cursed-scarecrow", -15, 3, 4, 35f, 80f, _texCritterScarecrow, ForestRect);
+		AddCritter("rot-husk", 0, -16, 4, 30f, 90f, _texCritterRotHusk, MinesRect);
 	}
 
 	private void AddCritter(string name, int gx, int gy, int hp, float speed,
-		float wanderRadius, Texture2D texture, float scale = 1f)
+		float wanderRadius, Texture2D texture, Rect2I homeArea, float scale = 1f)
 	{
 		var home = IsoGrid.GridToWorld(gx, gy);
 		var node = new Node2D { Name = $"Critter_{name}", Position = home };
@@ -121,7 +122,8 @@ public partial class Main : Node2D
 			Hp = hp,
 			MaxHp = hp,
 			Speed = speed,
-			WanderRadius = wanderRadius
+			WanderRadius = wanderRadius,
+			HomeArea = homeArea
 		});
 	}
 
@@ -137,12 +139,24 @@ public partial class Main : Node2D
 		return points;
 	}
 
+	// Clamp a critter inside valid fenced bounds: wild critters stay inside
+	// their home area rect (never escaping into the void), while tamed
+	// helpers can cross corridors to reach farm plots.
+	private Vector2 ClampCritterWorld(Critter critter, Vector2 worldPos)
+	{
+		var grid = IsoGrid.WorldToGrid(worldPos);
+		var clamped = critter.Tamed
+			? ClampToWalkable(grid)
+			: ClampToRoom(grid, critter.HomeArea);
+		return IsoGrid.GridToWorld(clamped.X, clamped.Y);
+	}
+
 	// Move a critter and face it the way it is walking. The sprite art
 	// looks to the right, so a leftward step flips it.
-	private static void StepCritter(Critter critter, Vector2 direction, float speed, float delta)
+	private void StepCritter(Critter critter, Vector2 direction, float speed, float delta)
 	{
 		var step = direction.Normalized() * speed * delta;
-		critter.Node.Position += step;
+		critter.Node.Position = ClampCritterWorld(critter, critter.Node.Position + step);
 		if (Mathf.Abs(step.X) > 0.01f)
 			critter.Sprite.FlipH = step.X < 0;
 	}
@@ -185,9 +199,10 @@ public partial class Main : Node2D
 			var toTarget = critter.Target - critter.Node.Position;
 			if (toTarget.Length() < 8f || critter.WanderTimer <= 0)
 			{
-				critter.Target = critter.Home + new Vector2(
+				var pick = critter.Home + new Vector2(
 					(float)GD.RandRange(-critter.WanderRadius, critter.WanderRadius),
 					(float)GD.RandRange(-critter.WanderRadius, critter.WanderRadius));
+				critter.Target = ClampCritterWorld(critter, pick);
 				critter.WanderTimer = GD.RandRange(2.0, 4.0);
 			}
 			else
@@ -316,9 +331,9 @@ public partial class Main : Node2D
 		// Strike the highlighted critter; every critter drops strange
 		// corn. A tamed helper is never highlighted — it works for you.
 		target.Hp--;
-		// Knock the critter away from the player a little.
+		// Knock the critter away from the player a little, keeping it inside bounds.
 		var away = (target.Node.GlobalPosition - _player.GlobalPosition).Normalized();
-		target.Node.Position += away * 30f;
+		target.Node.Position = ClampCritterWorld(target, target.Node.Position + away * 30f);
 		if (target.Hp <= 0)
 		{
 			target.Alive = false;
