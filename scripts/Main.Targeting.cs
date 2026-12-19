@@ -28,6 +28,13 @@ public partial class Main : Node2D
 
 	private const float TargetFrontBias = 70f;
 	private const float TargetStickiness = 25f;
+	private const float UnderfootPlotBonus = 1000f;
+
+	private Vector2I PlayerCell()
+	{
+		var grid = IsoGrid.WorldToGrid(_player.Position);
+		return new Vector2I(Mathf.RoundToInt(grid.X), Mathf.RoundToInt(grid.Y));
+	}
 
 	private InteractTarget? _currentTarget;
 
@@ -157,13 +164,17 @@ public partial class Main : Node2D
 		{
 			if (candidate.Tier != tier) continue;
 			var dist = _player.GlobalPosition.DistanceTo(candidate.GroundPos);
-			var rawDot = dist > 0.001f
+			var dot = dist > 0.001f
 				? ((candidate.GroundPos - _player.GlobalPosition) / dist).Dot(facing)
-				: 1f;
-			// Targets directly underfoot get full facing credit so a more distant
-			// candidate ahead (e.g. a critter) never overrides the plot under your feet.
-			var effectiveDot = Mathf.Lerp(1f, rawDot, Mathf.Clamp((dist - 24f) / 48f, 0f, 1f));
-			candidate.Score = dist - TargetFrontBias * effectiveDot;
+				: 0f;
+			candidate.Score = dist - TargetFrontBias * dot;
+			// The plot the player is standing on wins over anything else in
+			// range (including the stickiness margin), so E on an empty plot
+			// never locks onto a nearby critter. Only that plot is affected:
+			// every other candidate keeps plain distance + facing scoring.
+			if (candidate.Kind == TargetKind.Plot && candidate.Plot != null
+				&& candidate.Plot.Grid == PlayerCell())
+				candidate.Score -= UnderfootPlotBonus;
 			// Ties keep the first candidate in build order.
 			if (best == null || candidate.Score < best.Score)
 				best = candidate;

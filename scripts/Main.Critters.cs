@@ -139,16 +139,23 @@ public partial class Main : Node2D
 		return points;
 	}
 
-	// Clamp a critter inside valid fenced bounds: wild critters stay inside
-	// their home area rect (never escaping into the void), while tamed
-	// helpers can cross corridors to reach farm plots.
+	// Clamp a wild critter inside its fenced home area so it never escapes
+	// into the void. Tamed helpers are not clamped: they steer along
+	// corridor-lane waypoints (HelperSteerPoint) and every leg of that route
+	// stays inside the walkable bounds, whereas nearest-point clamping a
+	// straight line between rooms pins them against a fence.
 	private Vector2 ClampCritterWorld(Critter critter, Vector2 worldPos)
 	{
+		if (critter.Tamed) return worldPos;
 		var grid = IsoGrid.WorldToGrid(worldPos);
-		var clamped = critter.Tamed
-			? ClampToWalkable(grid)
-			: ClampToRoom(grid, critter.HomeArea);
+		var clamped = ClampToRoom(grid, critter.HomeArea);
 		return IsoGrid.GridToWorld(clamped.X, clamped.Y);
+	}
+
+	// Walk a tamed helper toward a destination along the corridor route.
+	private void StepHelper(Critter critter, Vector2 dest, float speed, float delta)
+	{
+		StepCritter(critter, HelperSteerPoint(critter.Node.Position, dest) - critter.Node.Position, speed, delta);
 	}
 
 	// Move a critter and face it the way it is walking. The sprite art
@@ -236,7 +243,7 @@ public partial class Main : Node2D
 			}
 			else
 			{
-				StepCritter(critter, toPlot, HelperSpeed, (float)delta);
+				StepHelper(critter, plot.Sprite.Position, HelperSpeed, (float)delta);
 			}
 			return;
 		}
@@ -248,7 +255,7 @@ public partial class Main : Node2D
 			critter.HarvestCooldown -= delta;
 			var toHome = critter.Home - critter.Node.Position;
 			if (toHome.Length() > 8f)
-				StepCritter(critter, toHome, critter.Speed, (float)delta);
+				StepHelper(critter, critter.Home, critter.Speed, (float)delta);
 			return;
 		}
 		Plot? best = null;
