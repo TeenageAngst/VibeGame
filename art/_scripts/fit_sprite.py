@@ -40,7 +40,16 @@ os.makedirs(CLEAN, exist_ok=True)
 
 FRAME_W, FRAME_H = 256, 512
 FEET = 480                 # baseline, cleanup.py character contract
-TARGET_GROWN_HEIGHT = 210  # stage4 px tall ~ Kenney corn footprint
+# Owner 2026-12-19: stage 1 read faint at 0.75 zoom; crops accepted
+# "slightly larger than Kenney". The grown-stage target moves 210 -> 240
+# (~14% bump, still below the exotic placeholder's old 195px frame and
+# well under the ~250px player sprite — no towering), and the SMALLEST
+# stage gets a readability floor: a stage-1 mound under 42px is scaled up
+# to 42px, guarded so it can never exceed stage 2 (growth order holds).
+# The floor only touches genuinely tiny sprouts (corn's 28px); broad
+# stage-1 mounds (potato, pumpkin) are already readable.
+TARGET_GROWN_HEIGHT = 240  # stage4 px tall, modest bump over Kenney ~210
+STAGE1_MIN_HEIGHT = 42     # readability floor for a faint stage 1
 
 
 def purge_fringe(rgba):
@@ -71,9 +80,17 @@ def fit_crop(crop):
     scale = min(1.0, TARGET_GROWN_HEIGHT / tallest)  # never upscale
 
     out_names = []
-    for name, im in zip(names, imgs):
-        w, h = im.size
+    sizes = [(im.width, im.height) for im in imgs]
+    for i, (name, im) in enumerate(zip(names, imgs)):
+        w, h = sizes[i]
         nw, nh = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
+        # Stage-1 readability floor (see STAGE1_MIN_HEIGHT): scale a faint
+        # sprout up, but never past stage 2's height so growth stays visible.
+        if i == 0 and nh < STAGE1_MIN_HEIGHT:
+            stage2_h = max(1, int(round(sizes[1][1] * scale)))
+            if stage2_h >= STAGE1_MIN_HEIGHT + 16:
+                bump = STAGE1_MIN_HEIGHT / nh
+                nw, nh = max(1, int(round(nw * bump))), STAGE1_MIN_HEIGHT
         # Width guard: broad stage4s (potato mounds) must fit the frame.
         if nw > FRAME_W:
             extra = FRAME_W / nw
