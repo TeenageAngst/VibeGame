@@ -64,6 +64,7 @@ _preview*.png
 !art/_generated/clean/_preview-ground-v2-gaps.png
 !art/_generated/clean/_preview-comfy-crops.png
 !art/_generated/clean/_mockup-plot-alignment.png
+!art/_generated/clean/_mockup-crop-scale.png
 *-superseded*.png
 _check-*.png
 _zoom-*.png
