@@ -186,3 +186,14 @@ The playtester agent file is global and portable (no project paths — grep-
 verified). It receives change description, expected behaviors, scene, and
 project root per dispatch, and returns the fixed report schema defined in
 its file.
+
+### Dry runs (2026-12-19, VibeGame)
+
+- **Positive** (boot + HUD visible + InfluenceBar present): `VERDICT: PASS`,
+  3/3 behaviors with evidence (tree paths, property reads, UI rects), clean
+  console, scene stopped. Followed preflight → settle-retry → observe →
+  cleanup exactly.
+- **Negative** (nonexistent scene): structured `RESOURCE_NOT_FOUND` from
+  play_scene, no session started, no cleanup needed, honest report. Found
+  one schema gap (FAIL behavior under a PASS verdict when the dispatch
+  framed failure as expected) — rule added to the agent file.
