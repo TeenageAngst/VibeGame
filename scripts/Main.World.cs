@@ -86,6 +86,13 @@ public partial class Main : Node2D
 
 		foreach (var cell in _groundCells)
 		{
+			// Tiles are direct children of World so World's Y-sort
+			// interleaves ground and entities by true Y. While they sat
+			// in the single Ground node (sort position Y=0), every entity
+			// with Y < 0 — village, west forest, north mines — drew
+			// UNDER the whole ground layer: tiles overlapped the
+			// character (owner-reported, 2026-12-19).
+			var world = GetNode<Node2D>("World");
 			// Terrain per cell picks the art-family texture (the Area below
 			// still drives the tint). Seeded at the current tier so a save
 			// loaded mid-tier boots into the right art; tier changes
@@ -105,6 +112,14 @@ public partial class Main : Node2D
 			var variant = GroundVariant(cell);
 			var tile = new Sprite2D
 			{
+				Name = $"Ground_{cell.X}_{cell.Y}",
+				// Ground plane lives at ZIndex -1 so it always sorts
+				// behind standing entities regardless of Y-sort tie
+				// order (village quadrant drew a tile OVER the player
+				// on a same-Y tie; farm did not — owner-reported
+				// 2026-12-19). Entities keep ZIndex 0 and y-sort
+				// among themselves.
+				ZIndex = -1,
 				Texture = GroundTexture(terrain, _influenceTier, variant),
 				Position = IsoGrid.GridToWorld(cell.X, cell.Y),
 				Centered = false,
@@ -119,7 +134,7 @@ public partial class Main : Node2D
 				|| !_groundCells.Contains(cell + Vector2I.Down)
 				|| !_groundCells.Contains(cell + Vector2I.Left)
 				|| !_groundCells.Contains(cell + Vector2I.Right);
-			_ground.AddChild(tile);
+			world.AddChild(tile);
 			_groundTiles.Add(new GroundTile
 			{
 				Sprite = tile,
@@ -334,7 +349,7 @@ public partial class Main : Node2D
 			Texture = texture,
 			Position = IsoGrid.GridToWorld(gx, gy),
 			Centered = false,
-			Offset = IsoGrid.TileOffset()
+			Offset = IsoGrid.FootOffset()
 		};
 		world.AddChild(sprite);
 	}
@@ -373,7 +388,9 @@ public partial class Main : Node2D
 			Modulate = modulate,
 			Position = IsoGrid.GridToWorld(gx, gy),
 			Centered = false,
-			Offset = IsoGrid.TileOffset(),
+			// Standing art (trees) and props alike sit on the feet line;
+			// scaled decor drifts a few px — acceptable for dim props.
+			Offset = IsoGrid.FootOffset(),
 			Scale = new Vector2(scale, scale)
 		};
 		world.AddChild(sprite);
@@ -443,10 +460,10 @@ public partial class Main : Node2D
 
 	// The art-family texture for a terrain at a given influence tier and
 	// v1/v2 variant. The exotic grove has no family tile and keeps the
-	// generated one; every other terrain reads its [family, terrain,
-	// variant] cell from the bank, falling back to v1 when that pair has
-	// no v2 file (23 of 24 v2s on disk; only tilled-rows/scifi lacks one,
-	// and it is not banked).
+	// generated one; every other terrain — including the tilled-rows read
+	// by plots (Main.Plots.cs) — reads its [family, terrain, variant] cell
+	// from the bank, falling back to v1 when that pair has no v2 file
+	// (23 of 24 v2s on disk; only tilled-rows/scifi lacks one).
 	private Texture2D GroundTexture(GroundTerrain terrain, int tier, int variant)
 	{
 		if (terrain == GroundTerrain.Exotic) return _texGroundExotic;

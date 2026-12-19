@@ -18,10 +18,12 @@ script = ExtResource("1_main")
 [node name="World" type="Node2D" parent="."]
 y_sort_enabled = true
 
-[node name="Ground" type="Node2D" parent="World"]
-y_sort_enabled = true
-
-[node name="Home" type="Sprite2D" parent="World/Ground"]
+; Ground node retired 2026-12-19: ground tiles are added to World at
+; runtime so World's Y-sort interleaves ground and entities by true Y
+; (a single Ground node sorted the whole ground layer at Y=0 and drew
+; it OVER every entity with Y < 0 — village/forest/mines). Home (the
+; farm house) lives in World so it sorts against entities too.
+[node name="Home" type="Sprite2D" parent="World"]
 position = Vector2(-132, -74)
 texture = ExtResource("6_planks")
 centered = false
@@ -59,11 +61,19 @@ shape = SubResource("CircleShape2D_player")
 
 [node name="Shadow" type="Polygon2D" parent="World/Player"]
 color = Color(0, 0, 0, 0.22)
+; feet line: shadow under the boots (visible diamond center), not at the
+; node origin — see IsoGrid.FootOffset / TileDiamondDrop
+position = Vector2(0, 58)
 polygon = PackedVector2Array(58, 0, 54, 10, 41, 20, 22, 26, 0, 28, -22, 26, -41, 20, -54, 10, -58, 0, -54, -10, -41, -20, -22, -26, 0, -28, 22, -26, 41, -20, 54, -10)
 
 [node name="Body" type="AnimatedSprite2D" parent="World/Player"]
 centered = true
-offset = Vector2(0, -80)
+; feet at the visible diamond center (+58). Calibrated empirically 2026-12-19
+; (playtest/shots/alignment-village3/4: boot sits 22.8px at -39 and 7.2px at
+; -60 below the foot line => 1.0 world px per offset unit; -70 seats the
+; boots on the line, shadow under the feet, every facing — sheet feet rows
+; normalized by art/_scripts/fix_android_feet.py). See IsoGrid.FootOffset.
+offset = Vector2(0, -70)
 scale = Vector2(1.45, 1.45)
 
 [node name="Camera2D" type="Camera2D" parent="World/Player"]

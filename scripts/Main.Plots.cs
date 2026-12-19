@@ -60,9 +60,13 @@ public partial class Main : Node2D
 		var cropSprite = new Sprite2D { Name = "Crop" };
 		plotSprite.AddChild(cropSprite);
 		world.AddChild(plotSprite);
+		// Soil plane sorts behind standing entities like the ground tiles
+		// (ZIndex -1); the crop child keeps ZIndex 0 so it y-sorts with
+		// characters and props.
+		plotSprite.ZIndex = -1;
 
 		plotSprite.Position = IsoGrid.GridToWorld(cell.X, cell.Y);
-		plotSprite.Texture = _texFarmland;
+		plotSprite.Texture = GroundTexture(GroundTerrain.Tilled, _influenceTier, GroundVariant(cell));
 		plotSprite.Centered = false;
 		plotSprite.Offset = IsoGrid.TileOffset();
 
@@ -89,7 +93,7 @@ public partial class Main : Node2D
 		cropSprite.Texture = _cropStageTex[(int)CropKind.Corn][0];
 		cropSprite.Visible = false; // Empty until planted; SyncPlotVisual shows it
 		cropSprite.Centered = false;
-		cropSprite.Offset = IsoGrid.TileOffset();
+		cropSprite.Offset = IsoGrid.FootOffset();
 		cropSprite.Position = Vector2.Zero;
 
 		ReserveCell(cell);
@@ -251,7 +255,7 @@ public partial class Main : Node2D
 
 	private void SyncPlotVisual(Plot plot)
 	{
-		plot.Sprite.Texture = _texFarmland;
+		plot.Sprite.Texture = GroundTexture(GroundTerrain.Tilled, _influenceTier, GroundVariant(plot.Grid));
 		var tint = Influence.Tint(_influenceTier);
 		var stages = _cropStageTex[(int)plot.Kind];
 		switch (plot.State)
