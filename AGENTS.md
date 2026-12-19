@@ -3,7 +3,7 @@
 ## Showing images
 Whenever an image is produced or discussed (generated art, sprites, renders,
 review sheets), open it for the owner in the in-app browser instead of relying
-on the file panel or a path mention. Mechanism: point `art/_generated/preview.html`
+on the file panel or a path mention. Mechanism: point `art/preview.html`
 at the file (images must sit in or below that HTML's folder) and open it as a tab;
 reopening the same path reloads the tab with the new image.
 

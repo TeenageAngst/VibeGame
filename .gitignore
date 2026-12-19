@@ -30,3 +30,40 @@ __pycache__/
 
 # Local git artifacts
 *.bundle
+
+# Character reference material (copyrighted Blizzard/Overwatch assets - never commit)
+# and generated sheets derived from them. Placeholders/READMEs may still be added.
+# Directory-wide rule so pose subdirs (tracer-athletic-poses/ etc.) can't slip past.
+art/characters/refs/
+art/characters/sheets/*
+!art/characters/sheets/README.md
+
+# Reference material at any level (copyrighted sources)
+art/**/refs/
+
+# Generated art cruft - regenerable ComfyUI rolls, scratch work, and
+# superseded rolls never enter git. Final assets live in views/ and
+# _generated/clean/ only. Review sheets (_preview*.png) stay local by
+# default, EXCEPT the ones art/preview.html (the in-app browser view)
+# references - those are tracked on purpose so the page works on a
+# fresh clone.
+art/**/raw/
+art/**/_scratch/
+_preview*.png
+!art/_preview-terrain-matrix.png
+!art/_preview-crop-ladders.png
+!art/_generated/clean/_preview-comfy-corn-stages.png
+!art/_generated/clean/_preview-comfy-fences.png
+!art/_generated/clean/_preview-fence-corner-joins.png
+!art/_generated/clean/_preview-fence-run-join.png
+!art/_generated/clean/_preview-ground-v1v2-pairs.png
+*-superseded*.png
+_check-*.png
+_zoom-*.png
+*.log
+*.zip
+
+# ComfyUI export: generated content stays local; the toolkit scripts are code.
+comfy_tools_export/*
+!comfy_tools_export/*.py
+!comfy_tools_export/*.ps1

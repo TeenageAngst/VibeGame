@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Did the masking work? preserve evidence</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14181c; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  figure { margin: 0; text-align: center; }
+  img { max-height: 74vh; max-width: 30vw; box-shadow: 0 0 24px rgba(0,0,0,.6); }
+  figcaption { color: #9fb3a8; font: 12px/1.4 monospace; max-width: 30vw; }
+</style>
+</head>
+<body>
+<div class="row">
+  <figure>
+    <img src="buildings/workshop/raw/comfy-workshop-v4alt-166315460804.png" alt="source">
+    <figcaption>SOURCE: door region masked (white = edit hole)</figcaption>
+  </figure>
+  <figure>
+    <img src="buildings/workshop/raw/comfy-workshop-masktest-doorref-390038525603.png" alt="fill">
+    <figcaption>FILL: model redrew the hole (content quality is the separate problem)</figcaption>
+  </figure>
+  <figure>
+    <img src="buildings/workshop/_scratch/_verify-v4alt-doorref-diff.png" alt="diff map">
+    <figcaption>DIFF MAP: red = changed, confined to the mask; ZERO blue = nothing outside the mask moved (preserve exact, 0.00/255)</figcaption>
+  </figure>
+</div>
+</body>
+</html>

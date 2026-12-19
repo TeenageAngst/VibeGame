@@ -4,11 +4,12 @@ Status: canonical set complete 2026-12-15 (branch `comfy-asset-pipeline`). This 
 plus the turnaround sheet are the single source of truth for the Workshop building. Any
 future roll, sprite cut, or variant must cite this doc; deviations get logged here.
 
-- **Canonical roll:** `art/_generated/raw/comfy-workshop-106596010724.png` (2048x2048,
+- **Canonical roll:** `art/buildings/workshop/raw/comfy-workshop-106596010724.png` (2048x2048,
   seed 106596010724, t2i via `comfy_tools_export/generate_image.ps1`, 4MP).
-- **Gospel sheet:** `art/_generated/candidates/comfy-workshop-turnaround.png`
-  (built by `art/_generated/make_workshop_sheet.py`; keyed views saved beside it as
-  `workshop-view1..4.png`, detail crops as `workshop-detail-*.png`).
+- **Gospel sheet:** `art/buildings/workshop/sheets/comfy-workshop-turnaround.png`
+  (built by `art/_scripts/make_workshop_sheet.py`; keyed views saved in
+  `art/buildings/workshop/views/` as `workshop-view1..4.png`, detail crops as
+  `workshop-detail-*.png`).
 
 ## Faces (canon names)
 
@@ -78,6 +79,43 @@ deltas that draw new content; unwanted structured features get re-rolled.
 - View 2 and view 4 long walls show neither L1's door nor L2's shutters. Canon assigns
   door to L1 and shutters to L2; missing openings are painterly licence, not canon.
 - v4alt's door on G2 is off-canon and rejected.
+
+## Open-door variants (candidates, 2026-12-15)
+
+L1's door opened, built as a multi-pass chain (state from source, materials from donor;
+see LESSONS "state changes need the state in the SOURCE"). Every step mask_verify'd at
+0.00/255 preserve. Chain: gen geometry roll (`workshop-v1-opendoor-roll1.png`) ->
+kit-door donor warped onto the open-leaf quad (`warp_patch.py`) -> canon donor patch for
+the state-static wall above the doorway -> deterministic darken for the doorway interior.
+
+- **v1 `workshop-v1-opendoor-final.png` — LOCKED as candidate** (owner 2026-12-15:
+  "looks very close"). Owner notes: leaf must clear the foundation stones at the bottom;
+  interior wants more shading. Both addressed in v2; v1 kept as the approved baseline.
+- **v2 `workshop-v1-opendoor-v2.png`** — leaf bottom raised ~30px clear of the stones
+  (bottom strip restored from canon donor; stones are state-static), interior darkened
+  with a vertical depth gradient. Zero rolls; fully deterministic over roll 1.
+- **v3 `workshop-v1-opendoor-v3.png`** — edge cleanup: the smooth grey donor-frame band
+  along the leaf's left edge (read as a pale outline against the mottled interior)
+  darkened to interior level with a feathered polygon pass, plus the bottom-left corner
+  bleed. Verified 0.00/255, 0 leaks vs v2.
+- **v4/v5** — wrong-side glow strip removed (owner: "has to go"; physically wrong too -
+  hinge-side edge can't catch the lantern, the lit edge belongs on the free edge). v4:
+  luminance-keyed crush of the bright strip. v5: hinge-jamb gap crushed to shadow
+  level, canon donor restores the static wall texture right of the gap, top smudge
+  keyed out. (Intermediates archived as `...-v4.png`, `...-v5.png`.)
+- **v6 `workshop-v1-opendoor-v6.png` — CURRENT CANDIDATE** — owner flagged the crushed
+  gap as "the dark part kinda sticks out": at 4x it was a textureless near-black slab
+  with hard vertical edges bleeding onto the stones. Fix: canon door-right-edge strip
+  (planks + frame post) donor-patched into the gap and gently gradient-darkened (0.55
+  to 0.40, grain preserved) so it reads as the hinge-side frame post in shadow - which
+  is what is physically there when the leaf swings open - plus canon donor restores the
+  smeared stone tops. Verified 0.00/255, 0 leaks vs v5. 256px check clean.
+- Failed attempts archived, not shipped: `roll2`/`roll3` (material reference reproduced
+  the reference's CLOSED state against explicit instructions — see LESSONS),
+  `passA`/`passA2` (leaf recolour drifted lighter/green), `passC-failed` (smear mask
+  overlapped the warped leaf).
+- Known nits at full zoom (both versions): faint pale outline along the leaf's left edge,
+  tan smudge at the top of the warm edge-strip. Negligible at 256px sprite scale.
 
 ## Next steps (pending owner approval)
 

@@ -46,7 +46,11 @@ if ($Shape -eq 'polygon') {
     }
     if ($poly.Count -lt 6) { throw "-Shape polygon needs at least 3 vertices" }
 }
-$polygons = @()
+# NOTE: do NOT name this $polygons - PowerShell is case-insensitive, so it is the
+# SAME variable as the [string]$Polygons param, and the param's string type
+# constraint coerces every assignment (the @() init wiped -Polygons to '' before
+# the check, and ''.Count -gt 0 pushed single-polygon runs into the union branch).
+$unionPolys = @()
 if ($Polygons) {
     foreach ($pg in ($Polygons -split '\|' | Where-Object { $_.Trim() })) {
         $verts = @()
@@ -57,16 +61,16 @@ if ($Polygons) {
             $verts += [int]$xy[1].Trim()
         }
         if ($verts.Count -lt 6) { throw "-Polygons needs >= 3 vertices per polygon" }
-        $polygons += ,$verts
+        $unionPolys += ,$verts
     }
 }
 
 function Set-Shape($g, $color, [int]$grow) {
     $brush = New-Object System.Drawing.SolidBrush($color)
     $path = $null
-    if ($polygons.Count -gt 0) {
+    if ($unionPolys.Count -gt 0) {
         # Union mode: fill + grow-stroke each polygon; overlapping fills union naturally.
-        foreach ($verts in $polygons) {
+        foreach ($verts in $unionPolys) {
             $pts = @()
             for ($i = 0; $i -lt $verts.Count; $i += 2) {
                 $pts += New-Object System.Drawing.Point($verts[$i], $verts[$i + 1])
@@ -123,7 +127,7 @@ Set-Shape $g ([System.Drawing.Color]::White) $Grow
 $g.Dispose()
 $bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
 $bmp.Dispose()
-$shapeLabel = if ($polygons.Count -gt 0) { "polygons x$($polygons.Count)" } else { $Shape }
+$shapeLabel = if ($unionPolys.Count -gt 0) { "polygons x$($unionPolys.Count)" } else { $Shape }
 $msg = ("saved {0} ({1}x{2}, {3}" -f $Out, $Width, $Height, $shapeLabel)
 if ($Grow -gt 0) { $msg += ", grow $Grow" }
 $msg += ")"

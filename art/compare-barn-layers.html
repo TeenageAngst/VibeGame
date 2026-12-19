@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Barn door layering POC: one base, swappable door states</title>
+<style>
+  html, body { margin: 0; background: #14181c; color: #c8d4cc; font: 13px/1.5 monospace; }
+  body { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px; }
+  h1 { font-size: 15px; color: #9fb3a8; margin: 4px 0; }
+  .row { display: flex; gap: 12px; align-items: flex-end; }
+  figure { margin: 0; text-align: center; }
+  img { box-shadow: 0 0 24px rgba(0,0,0,.6); background:
+    repeating-conic-gradient(#22282c 0% 25%, #1a1f22 0% 50%) 50% / 20px 20px; }
+  .s256 img { width: 256px; height: 256px; image-rendering: pixelated; }
+  .zoom img { max-width: 44vw; }
+  figcaption { color: #9fb3a8; font-size: 12px; max-width: 44vw; margin-top: 4px; }
+</style>
+</head>
+<body>
+<h1>LAYERING POC - one barn base, door states as RGBA overlays (swap = change overlay only)</h1>
+<div class="row s256">
+  <figure>
+    <img src="buildings/barn/views/barn-layered-closed-256.png" alt="closed state at 256px">
+    <figcaption>CLOSED @256: base + closed door overlay</figcaption>
+  </figure>
+  <figure>
+    <img src="buildings/barn/views/barn-layered-open-256.png" alt="open state at 256px">
+    <figcaption>OPEN @256: SAME base + open door overlay - pixel-identical barn everywhere else</figcaption>
+  </figure>
+</div>
+<div class="row zoom">
+  <figure>
+    <img src="buildings/barn/_scratch/_barn-layer-closed-zoom.png" alt="closed door zoom">
+    <figcaption>CLOSED at zoom: door plane perspective-warped onto the canon door quad -
+    tilt matches the wall, frame sits in the doorway, no seam on canon pixels.</figcaption>
+  </figure>
+  <figure>
+    <img src="buildings/barn/_scratch/_barn-layer-open-zoom.png" alt="open door zoom">
+    <figcaption>OPEN at zoom: same base, same warp anchor family - both leaves open, right
+    leaf protrudes past the wall corner (correct), void reads as interior.</figcaption>
+  </figure>
+</div>
+</body>
+</html>

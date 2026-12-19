@@ -187,16 +187,56 @@ public partial class Main : Node2D
 	private Polygon2D? _swingArc;
 	private double _swingArcTimer;
 
-	private Texture2D _texDirt = null!;
+	// Ground art families swap with the Influence tier (owner decision
+	// 2026-12-16): tier 0 cute, 1 fantasy, 2 diablo, 3 scifi. One texture
+	// bank indexed [family, terrain, variant]; variant 0 is the v1 keeper,
+	// 1 the v2 alternation (null where no v2 file exists on disk — 19 of
+	// 24 v2s shipped — and pickers fall back to v1). BuildGround seeds each
+	// cell with the current-tier texture at its checkerboard parity and
+	// ApplyInfluenceVisuals() re-textures every ground cell live on tier
+	// change, re-picking the SAME stored parity in the new family so the
+	// v1/v2 pattern survives a tier-up. Visual only — no gameplay change.
+	// The exotic grove has no family tile (keeps _texGroundExotic at every
+	// tier). Grass and tilled-rows exist on disk (v1 and v2) but no cell
+	// maps to them yet: farm/village cells use the farm tile, plots stay on
+	// the Kenney farmland (owner deferred plots/fences/crops to a later
+	// round), so they are not banked.
+	private enum GroundTerrain { Farm, Path, Forest, Mine, Exotic }
+
+	private static readonly string[] GroundFamilyNames = { "cute", "fantasy", "diablo", "scifi" };
+	private static readonly string[] GroundTerrainNames = { "farm", "gravel-path", "forest-floor", "mine-stone" };
+	private const int GroundVariants = 2; // 0 = v1 keeper, 1 = v2 alternation
+	// v2 slots stay null where no v2 file exists; GroundTexture falls back.
+	private readonly Texture2D?[,,] _groundFamilyTex =
+		new Texture2D?[GroundFamilyNames.Length, GroundTerrainNames.Length, GroundVariants];
+
 	private Texture2D _texFarmland = null!;
-	private Texture2D _texYoung = null!;
-	private Texture2D _texGrown = null!;
+	// Corn (CropKind.Normal) ripens through four generated visual stages
+	// (comfy-crop-corn-stage1..4, fitted to the 256x512 / feet-at-480
+	// character contract by art/_scripts/fit_sprite.py). Strange-corn
+	// keeps the Kenney double textures below.
+	private Texture2D _texCornStage1 = null!;
+	private Texture2D _texCornStage2 = null!;
+	private Texture2D _texCornStage3 = null!;
+	private Texture2D _texCornStage4 = null!;
 	private Texture2D _texYoungDouble = null!;
 	private Texture2D _texGrownDouble = null!;
-	private Texture2D _texFence = null!;
-	private Texture2D _texFenceLowN = null!;
-	private Texture2D _texFenceLowW = null!;
-	private Texture2D _texFenceHighS = null!;
+	// Comfy fence set (owner-approved final rolls, fitted by
+	// art/_scripts/fit_fence.py). The rail ships in two pre-mirrored
+	// orientations: plain slope -0.5 for the NW/SE tile edges, mirrored
+	// slope +0.5 for NE/SW, so a run reads continuous along either axis.
+	// The four corner frames are composited from those pieces by
+	// art/_scripts/make_corner.py: one apex post plus one beam arm per
+	// missing edge, arms landing exactly on the neighbouring rails'
+	// posts, so a 2-missing-neighbour cell gets one clean L instead of
+	// two crossing rails. Orientations are named by the corner cell's
+	// place on the ring (top/right/left/bottom).
+	private Texture2D _texFenceRail = null!;
+	private Texture2D _texFenceRailMirror = null!;
+	private Texture2D _texFenceCornerBottom = null!;
+	private Texture2D _texFenceCornerTop = null!;
+	private Texture2D _texFenceCornerRight = null!;
+	private Texture2D _texFenceCornerLeft = null!;
 	private Texture2D _texPlanks = null!;
 	private Texture2D _texHay = null!;
 	private Texture2D _texHayBales = null!;
@@ -207,12 +247,12 @@ public partial class Main : Node2D
 	private Texture2D _texGateOpen = null!;
 
 	// Placeholder art (art/pass slice): cleaned AI-generated sprites in
-	// art/_generated/clean/. The biome grounds are now real biome
-	// floors; the exotic plant is a gatherable; the strange animal is
-	// the exotic critter. The villagers got their roles in feat/npcs:
-	// Mabel, Bram (trader) and Pip — see BuildNpcs().
-	private Texture2D _texGroundForest = null!;
-	private Texture2D _texGroundMine = null!;
+	// art/_generated/clean/. The exotic grove floor has no art-family
+	// equivalent and keeps its generated tile at every influence tier; the
+	// exotic plant is a gatherable; the strange animal is the exotic
+	// critter. The villagers got their roles in feat/npcs: Mabel, Bram
+	// (trader) and Pip — see BuildNpcs(). (Forest/mine floors moved to the
+	// per-tier family bank above.)
 	private Texture2D _texGroundExotic = null!;
 	private Texture2D _texVillager1 = null!;
 	private Texture2D _texVillager2 = null!;
@@ -315,28 +355,57 @@ public partial class Main : Node2D
 		// Off-farm background reads as dark grass, never grey void.
 		RenderingServer.SetDefaultClearColor(new Color(0.10f, 0.17f, 0.10f));
 
-		_texDirt = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/dirt_E.png");
 		_texFarmland = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/dirtFarmland_E.png");
-		_texYoung = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornYoung_E.png");
-		_texGrown = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/corn_E.png");
+		// Corn's four growth stages: fitted derivatives of the keyed
+		// art/objects/raw rolls (sources untouched), written to the
+		// generated-clean folder by art/_scripts/fit_sprite.py.
+		_texCornStage1 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage1.png");
+		_texCornStage2 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage2.png");
+		_texCornStage3 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage3.png");
+		_texCornStage4 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage4.png");
 		_texYoungDouble = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornYoungDouble_E.png");
 		_texGrownDouble = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornDouble_E.png");
-		_texFence = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceHigh_E.png");
-		_texFenceLowN = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceLow_N.png");
-		_texFenceLowW = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceLow_W.png");
-		_texFenceHighS = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/fenceHigh_S.png");
+		// Comfy fence set: fitted derivatives of the keyed raw rolls
+		// (sources untouched), written by art/_scripts/fit_fence.py;
+		// corners composited from those pieces by art/_scripts/make_corner.py.
+		_texFenceRail = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-rail.png");
+		_texFenceRailMirror = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-rail-mirrored.png");
+		_texFenceCornerBottom = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-corner.png");
+		_texFenceCornerTop = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-corner-top.png");
+		_texFenceCornerRight = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-corner-right.png");
+		_texFenceCornerLeft = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-corner-left.png");
 		_texPlanks = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/planks_E.png");
 		_texHay = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/hay_E.png");
 		_texHayBales = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/hayBales_E.png");
 		_texSack = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/sack_E.png");
 		_texCrate = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/sacksCrate_E.png");
 		_texLadder = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/ladderStand_E.png");
-		_texGateClosed = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWallGateClosed_S.png");
-		_texGateOpen = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/woodWallGateOpen_S.png");
+		// Comfy gates, pre-mirrored to lay along the corridor (gx) axis.
+		_texGateClosed = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-gate-closed.png");
+		_texGateOpen = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-gate-open.png");
 
-		// art/pass: cleaned generated placeholders (see NOTES.md).
-		_texGroundForest = GD.Load<Texture2D>("res://art/_generated/clean/ground-forest.png");
-		_texGroundMine = GD.Load<Texture2D>("res://art/_generated/clean/ground-mine.png");
+		// Ground art families (owner decision 2026-12-16): one texture per
+		// [family, terrain], re-applied per cell on tier change
+		// (ApplyInfluenceVisuals). Paths read as gravel, farm/village as
+		// farm dirt; forest/mine areas their floors. Exotic keeps the
+		// generated tile (no family equivalent).
+		for (var f = 0; f < GroundFamilyNames.Length; f++)
+			for (var t = 0; t < GroundTerrainNames.Length; t++)
+			{
+				_groundFamilyTex[f, t, 0] = GD.Load<Texture2D>(
+					$"res://art/terrain/views/ground-{GroundTerrainNames[t]}-{GroundFamilyNames[f]}.png");
+				// v2 alternation keeper where the file exists. Farm's v2 is
+				// named ground-farm-dirt-<family>-v2.png (v1 is ground-farm-
+				// <family>.png); every other type matches its v1 name plus
+				// -v2. A missing v2 leaves null and pickers fall back to v1.
+				var v2File = GroundTerrainNames[t] == "farm"
+					? $"ground-farm-dirt-{GroundFamilyNames[f]}-v2.png"
+					: $"ground-{GroundTerrainNames[t]}-{GroundFamilyNames[f]}-v2.png";
+				var v2Path = $"res://art/terrain/views/{v2File}";
+				_groundFamilyTex[f, t, 1] = ResourceLoader.Exists(v2Path)
+					? GD.Load<Texture2D>(v2Path)
+					: null;
+			}
 		_texGroundExotic = GD.Load<Texture2D>("res://art/_generated/clean/ground-exotic.png");
 		_texVillager1 = GD.Load<Texture2D>("res://art/_generated/clean/villager-1.png");
 		_texVillager2 = GD.Load<Texture2D>("res://art/_generated/clean/villager-2.png");

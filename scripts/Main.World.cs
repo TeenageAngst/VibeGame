@@ -39,16 +39,20 @@ public partial class Main : Node2D
 
 	private static readonly Rect2I ExoticCorridor = new(1, 12, 2, 3);
 
-	// One ground tile: which area it belongs to (texture + tint), and
-	// whether it sits on the union boundary (darker edge tint) or is
-	// the dark thicket tile.
+	// One ground tile: which area it belongs to (texture + tint), whether
+	// it sits on the union boundary (darker edge tint) or is the dark
+	// thicket tile, and its stored v1/v2 alternation parity (checkerboard
+	// of gx+gy) so a tier change re-picks the same variant in the new
+	// family.
 	private class GroundTile
 	{
 		public Sprite2D Sprite = null!;
 		public int Area;
+		public GroundTerrain Terrain;
 		public bool IsPath;
 		public bool IsEdge;
 		public bool IsThicket;
+		public int Variant;
 	}
 
 	private void BuildGround()
@@ -82,20 +86,26 @@ public partial class Main : Node2D
 
 		foreach (var cell in _groundCells)
 		{
-			Texture2D texture;
-			if (_pathCells.Contains(cell))
-				texture = _texDirt;
-			else
-				texture = _cellArea[cell] switch
+			// Terrain per cell picks the art-family texture (the Area below
+			// still drives the tint). Seeded at the current tier so a save
+			// loaded mid-tier boots into the right art; tier changes
+			// re-texture live via ApplyInfluenceVisuals().
+			var terrain = _pathCells.Contains(cell)
+				? GroundTerrain.Path
+				: _cellArea[cell] switch
 				{
-					1 => _texGroundForest,
-					2 => _texGroundMine,
-					3 => _texGroundExotic,
-					_ => _texDirt
+					1 => GroundTerrain.Forest,
+					2 => GroundTerrain.Mine,
+					3 => GroundTerrain.Exotic,
+					_ => GroundTerrain.Farm
 				};
+			// v1/v2 alternation: checkerboard parity of the cell coords, so
+			// adjacent same-type cells differ; stored on the tile and
+			// re-picked on every tier change (see GroundTexture).
+			var variant = GroundVariant(cell);
 			var tile = new Sprite2D
 			{
-				Texture = texture,
+				Texture = GroundTexture(terrain, _influenceTier, variant),
 				Position = IsoGrid.GridToWorld(cell.X, cell.Y),
 				Centered = false,
 				Offset = IsoGrid.TileOffset()
@@ -114,9 +124,11 @@ public partial class Main : Node2D
 			{
 				Sprite = tile,
 				Area = _cellArea[cell],
+				Terrain = terrain,
 				IsPath = _pathCells.Contains(cell),
 				IsEdge = isEdge,
-				IsThicket = isThicket
+				IsThicket = isThicket,
+				Variant = variant
 			});
 		}
 
@@ -176,23 +188,50 @@ public partial class Main : Node2D
 		// tile with a missing 4-neighbour gets a fence on that edge,
 		// so the boundary reads as a wall with gaps exactly where the
 		// corridors run. The clamp does the real blocking; fences are
-		// the visible edge. Front (south/east) edges use the low fence,
-		// back (north/west) edges the tall fence, as before. The
-		// Kenney suffix names the way the wall faces, not the side of
-		// the tile: Down (south side) is fence_N, Right (east side)
-		// is fence_W, Up (north side) is fence_S, Left (west side) is
-		// fence_E.
+		// the visible edge. Placement is unchanged from the Kenney
+		// set — only the texture per edge. The comfy rail is slope-
+		// matched to each edge axis so a run reads continuous: the NE/SW
+		// edges run along the gx axis (Kenney slope +0.5) and take the
+		// mirrored rail; the NW/SE edges run along the gy axis (slope
+		// -0.5) and take the plain rail. A cell missing two diagonal
+		// neighbours (a ring corner) instead gets ONE composited L-corner
+		// (art/_scripts/make_corner.py), oriented to the missing pair, so
+		// the two edge rails no longer cross into an X there.
 		var world = GetNode<Node2D>("World");
 		foreach (var cell in _groundCells)
 		{
-			if (!_groundCells.Contains(cell + Vector2I.Down))
-				AddFence(world, _texFenceLowN, cell.X, cell.Y);
-			if (!_groundCells.Contains(cell + Vector2I.Right))
-				AddFence(world, _texFenceLowW, cell.X, cell.Y);
-			if (!_groundCells.Contains(cell + Vector2I.Up))
-				AddFence(world, _texFenceHighS, cell.X, cell.Y);
-			if (!_groundCells.Contains(cell + Vector2I.Left))
-				AddFence(world, _texFence, cell.X, cell.Y);
+			var up = !_groundCells.Contains(cell + Vector2I.Up);
+			var down = !_groundCells.Contains(cell + Vector2I.Down);
+			var left = !_groundCells.Contains(cell + Vector2I.Left);
+			var right = !_groundCells.Contains(cell + Vector2I.Right);
+			if (up && left)
+			{
+				AddFence(world, _texFenceCornerTop, cell.X, cell.Y);
+				continue;
+			}
+			if (up && right)
+			{
+				AddFence(world, _texFenceCornerRight, cell.X, cell.Y);
+				continue;
+			}
+			if (down && left)
+			{
+				AddFence(world, _texFenceCornerLeft, cell.X, cell.Y);
+				continue;
+			}
+			if (down && right)
+			{
+				AddFence(world, _texFenceCornerBottom, cell.X, cell.Y);
+				continue;
+			}
+			if (down)
+				AddFence(world, _texFenceRailMirror, cell.X, cell.Y);
+			if (right)
+				AddFence(world, _texFenceRail, cell.X, cell.Y);
+			if (up)
+				AddFence(world, _texFenceRailMirror, cell.X, cell.Y);
+			if (left)
+				AddFence(world, _texFenceRail, cell.X, cell.Y);
 		}
 	}
 
@@ -268,7 +307,7 @@ public partial class Main : Node2D
 		var fence = new Sprite2D
 		{
 			Name = "ThicketFence",
-			Texture = _texFence,
+			Texture = _texFenceRail,
 			Position = IsoGrid.GridToWorld(3, 0),
 			Centered = false,
 			Offset = IsoGrid.TileOffset()
@@ -389,6 +428,26 @@ public partial class Main : Node2D
 		return "Farm";
 	}
 
+	// The art-family texture for a terrain at a given influence tier and
+	// v1/v2 variant. The exotic grove has no family tile and keeps the
+	// generated one; every other terrain reads its [family, terrain,
+	// variant] cell from the bank, falling back to v1 when that pair has
+	// no v2 file (19 of 24 v2s shipped on disk).
+	private Texture2D GroundTexture(GroundTerrain terrain, int tier, int variant)
+	{
+		if (terrain == GroundTerrain.Exotic) return _texGroundExotic;
+		var f = Mathf.Clamp(tier, 0, GroundFamilyNames.Length - 1);
+		var t = (int)terrain;
+		// v2 where the pair has one, v1 otherwise (v1 is always loaded).
+		return _groundFamilyTex[f, t, variant] ?? _groundFamilyTex[f, t, 0]!;
+	}
+
+	// Checkerboard parity of a cell's grid coords: 0 = v1 keeper, 1 = v2
+	// alternation. Any 4-neighbour step flips it, so a run of identical
+	// same-type tiles never reads as one stamped texture. & 1 keeps the
+	// result 0/1 for negative coords too.
+	private static int GroundVariant(Vector2I cell) => (cell.X + cell.Y) & 1;
+
 	private void ApplyInfluenceVisuals()
 	{
 		var tint = Influence.Tint(_influenceTier);
@@ -397,14 +456,29 @@ public partial class Main : Node2D
 		// refreshes every frame.
 		_homeSprite.Modulate = tint;
 		UpdateGate();
+		// The diablo/scifi ground families are already dark; at tiers 2-3
+		// the heavy influence tint crushed them to near-uniform purple
+		// (checked in a mockup render). Ease the GROUND tint 50% toward
+		// white at those tiers so the family art's own darkness carries the
+		// mood; the home and plots keep the full tint. Visual only.
+		var groundTint = _influenceTier >= 2
+			? new Color(Mathf.Lerp(tint.R, 1f, 0.5f), Mathf.Lerp(tint.G, 1f, 0.5f),
+				Mathf.Lerp(tint.B, 1f, 0.5f))
+			: tint;
 		foreach (var tile in _groundTiles)
 		{
-			// Biome floors keep half their identity under the
-			// Influence tint, so the areas stay distinct even as the
-			// farm changes; farm dirt and path dirt take the full tint.
+			// Swap the ground's art family with the tier (visual only), then
+			// stack the influence tint on top. The stored checkerboard parity
+			// re-picks the same v1/v2 variant in the new family, so the
+			// alternation pattern is stable across a tier change. Biome floors
+			// keep half their identity under the tint, so the areas stay
+			// distinct even as the farm changes; farm dirt and path dirt take
+			// the full tint.
+			tile.Sprite.Texture = GroundTexture(tile.Terrain, _influenceTier, tile.Variant);
 			var baseTint = tile.Area == 0 || tile.IsPath
-				? tint
-				: new Color((tint.R + 1f) / 2f, (tint.G + 1f) / 2f, (tint.B + 1f) / 2f);
+				? groundTint
+				: new Color((groundTint.R + 1f) / 2f, (groundTint.G + 1f) / 2f,
+					(groundTint.B + 1f) / 2f);
 			// The thicket tile keeps its dark tint on top of the
 			// influence tint; perimeter tiles get a darker edge tint.
 			var factor = tile.IsThicket ? new Color(0.55f, 0.5f, 0.75f)

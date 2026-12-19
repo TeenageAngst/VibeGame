@@ -196,7 +196,7 @@ Write-Output ("Source: {0} | Using seed: {1} | {2}MP" -f $Source, $seed, $Megapi
 if ($DryRun) {
     Write-Output 'DRY RUN - payload built, not queued (source/mask images were still uploaded to the server)'
     Write-Output ("  image_1 <- {0} (uploaded as {1})" -f $Source, $wf.'45'.inputs.image)
-    if ($Source2) { Write-Output ("  image_2 <- {0} (node 46 injected)" -f $Source2) }
+    if ($Source2) { Write-Output ("  image_2 <- {0} (node 46 LoadImage -> node 47 megapixel cap)" -f $Source2) }
     if ($Mask) { Write-Output ("  mask <- {0} (nodes 63-70 injected, KSampler latent masked + composite preserve)" -f $Mask) }
     if ($Width -gt 0) { Write-Output "  width/height: override ${Width}x${Height}" } else { Write-Output '  width/height: source-derived' }
     exit 0
