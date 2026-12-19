@@ -69,11 +69,11 @@ polygon = PackedVector2Array(58, 0, 54, 10, 41, 20, 22, 26, 0, 28, -22, 26, -41,
 [node name="Body" type="AnimatedSprite2D" parent="World/Player"]
 centered = true
 ; feet at the visible diamond center (+58). Calibrated empirically 2026-12-19
-; (playtest/shots/alignment-calibA/B: k = 0.66 px per offset unit after the
-; android sheet's feet rows were normalized to 240 by
-; art/_scripts/fix_android_feet.py): -39 seats the boots on the tile for
-; every facing. See IsoGrid.FootOffset.
-offset = Vector2(0, -39)
+; (playtest/shots/alignment-village3/4: boot sits 22.8px at -39 and 7.2px at
+; -60 below the foot line => 1.0 world px per offset unit; -70 seats the
+; boots on the line, shadow under the feet, every facing — sheet feet rows
+; normalized by art/_scripts/fix_android_feet.py). See IsoGrid.FootOffset.
+offset = Vector2(0, -70)
 scale = Vector2(1.45, 1.45)
 
 [node name="Camera2D" type="Camera2D" parent="World/Player"]
