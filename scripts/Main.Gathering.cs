@@ -21,18 +21,21 @@ public partial class Main : Node2D
 
 	private void BuildGatherNodes()
 	{
-		// Forest: wood (plank piles) and berries (green-tinted hay
-		// bushes). Mines: stone (grey hay bales) and ore (a crate).
+		// Comfy gather props: wood logs and berry bush in the forest,
+		// stone pile and ore node in the mines. Pre-colored art, so the
+		// nodes take no tint.
 		// Exotic: starblooms — the rare plant, gathered for strange
 		// corn, feeding the strange-corn / exotic-corn / Influence
 		// chain without needing a critter kill.
-		AddGatherNode(-16, 0, _texPlanks, Colors.White, "wood", "wood");
-		AddGatherNode(-18, 3, _texPlanks, Colors.White, "wood", "wood");
-		AddGatherNode(-15, 4, _texHay, new Color(0.35f, 0.65f, 0.3f), "berries", "berries");
-		AddGatherNode(-17, -1, _texHay, new Color(0.35f, 0.65f, 0.3f), "berries", "berries");
-		AddGatherNode(0, -14, _texHayBales, new Color(0.55f, 0.55f, 0.6f), "stone", "stone");
-		AddGatherNode(-1, -17, _texHayBales, new Color(0.55f, 0.55f, 0.6f), "stone", "stone");
-		AddGatherNode(4, -16, _texCrate, new Color(0.75f, 0.7f, 0.55f), "ore", "ore");
+		// Comfy gather props (pre-colored; the old Kenney tints were
+		// placeholder recolors and would double-tint the new art).
+		AddGatherNode(-16, 0, _texObjectWoodLogs, Colors.White, "wood", "wood");
+		AddGatherNode(-18, 3, _texObjectWoodLogs, Colors.White, "wood", "wood");
+		AddGatherNode(-15, 4, _texObjectBerryBush, Colors.White, "berries", "berries");
+		AddGatherNode(-17, -1, _texObjectBerryBush, Colors.White, "berries", "berries");
+		AddGatherNode(0, -14, _texObjectStonePile, Colors.White, "stone", "stone");
+		AddGatherNode(-1, -17, _texObjectStonePile, Colors.White, "stone", "stone");
+		AddGatherNode(4, -16, _texObjectOreNode, Colors.White, "ore", "ore");
 		AddGatherNode(0, 17, _texExoticPlant, Colors.White, "starbloom", "a rare starbloom");
 		AddGatherNode(3, 19, _texExoticPlant, Colors.White, "starbloom", "a rare starbloom");
 		AddGatherNode(1, 21, _texExoticPlant, Colors.White, "starbloom", "a rare starbloom");

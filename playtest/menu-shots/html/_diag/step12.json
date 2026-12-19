@@ -1,0 +1,53 @@
+{
+ "step": 12,
+ "log": [
+  "iframe loaded 1250x625",
+  "key Enter ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key Enter ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key Escape ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key Enter ERROR Cannot read properties of undefined (reading 'screen')",
+  "key Enter ERROR Cannot read properties of undefined (reading 'screen')",
+  "key Escape ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key Enter ERROR Cannot read properties of undefined (reading 'screen')",
+  "key Enter ERROR Cannot read properties of undefined (reading 'screen')",
+  "key Escape ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key Enter ERROR Cannot read properties of undefined (reading 'screen')",
+  "seekCredits(0) touched 1 scrollInner anims",
+  "seekCredits(3000) touched 1 scrollInner anims",
+  "key Escape ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key Enter ERROR Cannot read properties of undefined (reading 'screen')"
+ ],
+ "viewport": "1250x625",
+ "dpr": 1,
+ "crt": {
+  "display": "block",
+  "visibility": "visible",
+  "opacity": "0.85",
+  "stateCrt": null
+ },
+ "errDisplay": "none",
+ "errText": "",
+ "screen": "NO STATE",
+ "started": null,
+ "bars": "n/a",
+ "musicStyle": null,
+ "hoverOrb": null,
+ "frames": {
+  "count": 12079,
+  "first": 2431.399999976158,
+  "last": 44130.299999952316,
+  "now": 46230.299999952316
+ }
+}

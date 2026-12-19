@@ -66,23 +66,27 @@ public partial class Main : Node2D
 		var target = _currentTarget;
 		_targetMarker.Visible = true;
 		_targetMarker.Position = target.GroundPos;
-		_targetLabel.Text = TargetLabel(target, Input.IsKeyPressed(Key.Shift));
+		_targetLabel.Text = TargetLabel(target);
 
 		// The ring traces the target's footprint: the four ground corners
 		// of HighlightBounds, mapped through IsoGrid and made marker-local
 		// by subtracting the marker position. For a single-cell target this
-		// is the classic diamond (0,-64) (128,0) (0,64) (-128,0).
+		// is the classic diamond (0,-64) (128,0) (0,64) (-128,0). The drop
+		// seats the ring on the VISIBLE tile diamond (tile art centers ~58px
+		// below the logical GridToWorld center, see IsoGrid.TileDiamondDrop)
+		// instead of hovering above it.
 		var bounds = HighlightBounds(target);
 		var min = bounds.Position;
 		var max = bounds.End - Vector2I.One;
 		var markerPos = _targetMarker.Position;
-		var north = IsoGrid.GridToWorld(min.X - 0.5f, min.Y - 0.5f) - markerPos;
+		var drop = new Vector2(0, IsoGrid.TileDiamondDrop);
+		var north = IsoGrid.GridToWorld(min.X - 0.5f, min.Y - 0.5f) - markerPos + drop;
 		_targetRing.Points = new Vector2[]
 		{
 			north,
-			IsoGrid.GridToWorld(max.X + 0.5f, min.Y - 0.5f) - markerPos,
-			IsoGrid.GridToWorld(max.X + 0.5f, max.Y + 0.5f) - markerPos,
-			IsoGrid.GridToWorld(min.X - 0.5f, max.Y + 0.5f) - markerPos,
+			IsoGrid.GridToWorld(max.X + 0.5f, min.Y - 0.5f) - markerPos + drop,
+			IsoGrid.GridToWorld(max.X + 0.5f, max.Y + 0.5f) - markerPos + drop,
+			IsoGrid.GridToWorld(min.X - 0.5f, max.Y + 0.5f) - markerPos + drop,
 			north
 		};
 

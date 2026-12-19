@@ -1,0 +1,181 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>driver</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000}
+  iframe{display:block;width:100vw;height:100vh;border:0}
+  #diag{position:fixed;left:0;top:0;z-index:99999;background:#000;color:#0f0;font:12px monospace;white-space:pre;display:none}
+</style>
+</head>
+<body>
+<iframe id="f" src="http://127.0.0.1:8765/.superpowers/y2k-menu-demo.html"></iframe>
+<pre id="diag"></pre>
+<script>
+// Parity driver: replays the menu interaction script inside the iframe.
+// Usage: _driver.html?step=N[&diag=1]  -- N = 1..13 (cumulative prefix of the script).
+var params = new URLSearchParams(location.search);
+var STEP = parseInt(params.get('step') || '1', 10);
+var DIAG = params.get('diag') === '1';
+
+var log = [];
+function mark(msg){ log.push(msg); }
+
+var f = document.getElementById('f');
+var iw = null, idoc = null;
+
+function key(k){
+  try {
+    iw.dispatchEvent(new iw.KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}));
+    mark('key ' + k + ' -> screen=' + iw.state.screen + ' sel=' + iw.state.sel);
+  } catch(e){ mark('key ' + k + ' ERROR ' + e.message); }
+}
+
+// Hover scan for the MUSIC orb (bottom-right area), via synthetic pointermove on #scene.
+// Detection uses canvas.style.cursor ('pointer' on any 3D hit), since the demo's
+// internal `state` is closed over in an IIFE and not reachable from the driver.
+function hoverMusicOrb(){
+  try {
+    var scene = idoc.getElementById('scene');
+    var W = iw.innerWidth, H = iw.innerHeight;
+    var hit = null;
+    outer:
+    for (var yi = 0; yi <= 34; yi++){
+      for (var xi = 0; xi <= 29; xi++){
+        var cx = Math.round(W * (0.55 + xi * 0.015));
+        var cy = Math.round(H * (0.45 + yi * 0.015));
+        scene.dispatchEvent(new iw.PointerEvent('pointermove', {clientX: cx, clientY: cy, bubbles: true}));
+        if (scene.style.cursor === 'pointer'){
+          hit = [cx, cy];
+          break outer;
+        }
+      }
+    }
+    if (hit){
+      // keep the pointer on the orb so the hover state persists until the shot
+      scene.dispatchEvent(new iw.PointerEvent('pointermove', {clientX: hit[0], clientY: hit[1], bubbles: true}));
+      mark('orb hover hit at ' + hit[0] + ',' + hit[1] + ' cursor=' + scene.style.cursor);
+    } else {
+      mark('orb hover NOT found by scan (' + W + 'x' + H + ')');
+    }
+  } catch(e){ mark('hover ERROR ' + e.message); }
+}
+
+// Seek the credits CSS scroll animation to a fixed time (virtual-time runs freeze it).
+function seekCredits(ms){
+  try {
+    var anims = idoc.getAnimations ? idoc.getAnimations() : [];
+    var n = 0;
+    anims.forEach(function(a){
+      var t = a.effect && a.effect.target;
+      if (t && t.classList && t.classList.contains('scrollInner')){ a.currentTime = ms; n++; }
+    });
+    mark('seekCredits(' + ms + ') touched ' + n + ' scrollInner anims');
+  } catch(e){ mark('seekCredits ERROR ' + e.message); }
+}
+
+function beacon(){
+  var out = {step: STEP, log: log};
+  try {
+    out.viewport = iw.innerWidth + 'x' + iw.innerHeight;
+    out.dpr = iw.devicePixelRatio;
+    var crt = idoc.getElementById('crt');
+    if (crt){
+      var cs = iw.getComputedStyle(crt);
+      out.crt = {display: cs.display, visibility: cs.visibility, opacity: cs.opacity, stateCrt: iw.state ? iw.state.crt : null};
+    } else out.crt = 'no #crt element';
+    var err = idoc.getElementById('err');
+    out.errDisplay = err ? iw.getComputedStyle(err).display : 'no #err';
+    out.errText = err ? (err.textContent || '').slice(0, 160) : '';
+    out.screen = iw.state ? iw.state.screen : 'NO STATE';
+    out.started = iw.state ? iw.state.started : null;
+    out.bars = iw.bars ? iw.bars.length : 'n/a';
+    out.musicStyle = iw.state ? iw.state.musicStyle : null;
+    out.hoverOrb = iw.state ? iw.state.hoverOrb : null;
+    try { out.frames = iw.__frameStats ? iw.__frameStats() : 'n/a'; } catch(e3){ out.frames = 'err'; }
+  } catch(e){ out.diagError = e.message; }
+  fetch('http://127.0.0.1:8766/step' + STEP + '.json', {method: 'POST', body: JSON.stringify(out, null, 1)}).catch(function(){});
+}
+
+function diagnostics(){ beacon(); }
+
+// Cumulative event timeline (ms after iframe load). Each step ends at its shot budget.
+var TIMELINE = [
+  // step1: boot (no events)
+  {t: 800,   fn: function(){ key('Enter'); }},                                  // start
+  {t: 2600,  fn: function(){ key('ArrowDown'); }},                              // step3
+  {t: 4400,  fn: function(){ key('Enter'); }},                                  // step4 NEW GAME
+  {t: 7000,  fn: function(){ key('ArrowDown'); }},                              // step5
+  {t: 8700,  fn: function(){ key('Escape'); }},                                 // step6 back
+  {t: 11300, fn: function(){ key('ArrowDown'); }},                              // step7 -> SETTINGS
+  {t: 12100, fn: function(){ key('ArrowDown'); }},
+  {t: 12900, fn: function(){ key('Enter'); }},
+  {t: 15500, fn: function(){ key('Enter'); }},                                  // step8 toggle MUSIC STYLE
+  {t: 17400, fn: function(){ key('Escape'); }},                                 // step9 -> LOAD GAME
+  {t: 19000, fn: function(){ key('ArrowDown'); }},
+  {t: 19800, fn: function(){ key('Enter'); }},
+  {t: 22600, fn: function(){ key('Enter'); }},                                  // step10 SLOT 01 fake load
+  {t: 26600, fn: function(){ key('Escape'); }},                                 // step11 -> CREDITS
+  {t: 28200, fn: function(){ key('ArrowDown'); }},
+  {t: 29000, fn: function(){ key('ArrowDown'); }},
+  {t: 29800, fn: function(){ key('ArrowDown'); }},
+  {t: 30600, fn: function(){ key('Enter'); }},
+  {t: 31200, fn: function(){ seekCredits(0); }},
+  {t: 33900, fn: function(){ seekCredits(3000); }},                                // step11 scrolled shot
+  {t: 36600, fn: function(){ key('Escape'); }},                                 // step12 -> ABOUT
+  {t: 38200, fn: function(){ key('ArrowDown'); }},
+  {t: 39000, fn: function(){ key('ArrowDown'); }},
+  {t: 39800, fn: function(){ key('ArrowDown'); }},
+  {t: 40600, fn: function(){ key('ArrowDown'); }},
+  {t: 41400, fn: function(){ key('Enter'); }},
+  {t: 45400, fn: function(){ hoverMusicOrb(); }}                                // step13 orb hover
+];
+
+// Screenshot budgets per step (virtual ms from navigation start). With the
+// anti-throttling flags, rAF runs at full virtual rate, so the nominal ~1.5s
+// settles plus a small margin are enough.
+var BUDGETS = {1: 2600, 2: 3200, 3: 4200, 4: 6600, 5: 8600, 6: 11200, 7: 15400,
+               8: 17800, 9: 22300, 10: 25600, 11: 33200, 12: 44000, 13: 48500};
+
+// Last event time allowed for each step (so a step's shot never includes the next step's input).
+var CUTOFFS = {1: 0, 2: 800, 3: 2600, 4: 4400, 5: 7000, 6: 8700, 7: 12900,
+               8: 15500, 9: 19800, 10: 22600, 11: 33900, 12: 41400, 13: 45400};
+
+function runUpTo(step){
+  var budget = BUDGETS[step];
+  var cutoff = CUTOFFS[step];
+  // virtual time is active; schedule events whose time is <= cutoff
+  TIMELINE.forEach(function(ev){
+    if (ev.t <= cutoff) setTimeout(ev.fn, ev.t);
+  });
+  // beacon diagnostics just before the screenshot is taken
+  setTimeout(beacon, budget - 500);
+}
+
+f.addEventListener('load', function(){
+  iw = f.contentWindow; idoc = f.contentDocument;
+  mark('iframe loaded ' + iw.innerWidth + 'x' + iw.innerHeight);
+  // Settle CSS transitions instantly (virtual-time screenshots can freeze mid-transition).
+  // Animations (credit scroll, pulse) are left intact.
+  idoc.head.insertAdjacentHTML('beforeend', '<style id="parify">*{transition:none!important}</style>');
+  // Instrumentation: count rAF callbacks (wrapper preserves native scheduling) and
+  // sample the iframe clock, to diagnose virtual-time frame supply.
+  try {
+    var origRAF = iw.requestAnimationFrame.bind(iw);
+    var fCount = 0, fFirst = -1, fLast = -1;
+    iw.requestAnimationFrame = function(cb){
+      fCount++;
+      var now = iw.performance.now();
+      if (fFirst < 0) fFirst = now;
+      fLast = now;
+      return origRAF(cb);
+    };
+    iw.__frameStats = function(){ return {count: fCount, first: fFirst, last: fLast, now: iw.performance.now()}; };
+  } catch(e){ mark('rAF stat ERROR ' + e.message); }
+  // Offset timeline by iframe-load latency (~300ms under virtual time)
+  setTimeout(function(){ runUpTo(STEP); }, 300);
+});
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
@@ -259,6 +260,7 @@ public partial class Main : Node2D
 			Area = CurrentAreaName(),
 			Energy = _energy,
 			Gold = _gold,
+			Crops = new List<int>(_cropCounts),
 			Corn = _corn,
 			ExoticCorn = _exoticCorn,
 			Wood = _wood,
@@ -330,10 +332,22 @@ public partial class Main : Node2D
 
 		_energy = Mathf.Clamp(save.Energy, 0, MaxEnergy);
 		_gold = Mathf.Max(0, save.Gold);
-		_corn = Mathf.Max(0, save.Corn)
-			+ (save.Version < 2 ? Mathf.Max(0, save.Seeds) : 0);
-		_exoticCorn = Mathf.Max(0, save.ExoticCorn)
-			+ (save.Version < 2 ? Mathf.Max(0, save.StrangeSeeds) : 0);
+		// Version 4 saves carry the full per-kind list; older saves
+		// only know corn and strange corn (with the version-1 seeds
+		// folded in), so the other kinds start at zero.
+		if (save.Crops != null && save.Crops.Count >= _cropCounts.Length)
+		{
+			for (var i = 0; i < _cropCounts.Length; i++)
+				_cropCounts[i] = Mathf.Max(0, save.Crops[i]);
+		}
+		else
+		{
+			_cropCounts[(int)CropKind.Corn] = Mathf.Max(0, save.Corn)
+				+ (save.Version < 2 ? Mathf.Max(0, save.Seeds) : 0);
+			_cropCounts[(int)CropKind.StrangeCorn] = Mathf.Max(0, save.ExoticCorn)
+				+ (save.Version < 2 ? Mathf.Max(0, save.StrangeSeeds) : 0);
+		}
+		_selectedCrop = CropKind.Corn;
 		_wood = Mathf.Max(0, save.Wood);
 		_berries = Mathf.Max(0, save.Berries);
 		_stone = Mathf.Max(0, save.Stone);
@@ -353,16 +367,19 @@ public partial class Main : Node2D
 
 		// Shared State/Kind/Timer mapping: the indexed migration loop
 		// and the positioned version-3 loop must decode identically.
+		// Kind is a CropCatalog index; clamped so a corrupt or future
+		// value can never index past the catalog. Old saves only ever
+		// wrote 0 (corn) or 1 (strange corn), which map unchanged.
 		(PlotState State, CropKind Kind, double Timer) MapPlot(PlotSaveData? saved)
 		{
-			if (saved == null) return (PlotState.Empty, CropKind.Normal, 0);
+			if (saved == null) return (PlotState.Empty, CropKind.Corn, 0);
 			var state = saved.State switch
 			{
 				1 => PlotState.Growing,
 				2 => PlotState.Ready,
 				_ => PlotState.Empty
 			};
-			var kind = saved.Kind == 1 ? CropKind.Exotic : CropKind.Normal;
+			var kind = (CropKind)Math.Clamp(saved.Kind, 0, CropCatalog.All.Count - 1);
 			return (state, kind, Math.Max(0, saved.Timer));
 		}
 

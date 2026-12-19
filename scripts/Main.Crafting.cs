@@ -162,6 +162,6 @@ public partial class Main : Node2D
 		best.Timer = 0;
 		SyncPlotVisual(best);
 		Flash("Strange fertiliser! The crop ripens all at once.");
-		GD.Print($"[craft] Fertilised a {(best.Kind == CropKind.Exotic ? "strange" : "normal")} crop — ready now. Fertiliser now {_fertiliser}.");
+		GD.Print($"[craft] Fertilised a {CropCatalog.Get(best.Kind).Name.ToLowerInvariant()} crop — ready now. Fertiliser now {_fertiliser}.");
 	}
 }

@@ -7,11 +7,10 @@ namespace VibeGame;
 /// that harvests ready plots. A tamed critter cannot be hit by swings.
 public partial class Main : Node2D
 {
-	// A wild critter: a pre-rendered isometric sprite (fox, reptile,
-	// centipede; the exotic starling keeps the strange-animal art).
-	// A tamed critter (feat/loop) is the farm's first helper: it
-	// walks to ready plots and harvests them, on a cooldown, instead
-	// of wandering.
+	// A wild critter: a pre-rendered isometric sprite from the comfy
+	// creature set (fitted by art/_scripts/fit_creature.py). A tamed
+	// critter (feat/loop) is the farm's first helper: it walks to ready
+	// plots and harvests them, on a cooldown, instead of wandering.
 	private class Critter
 	{
 		public Node2D Node = null!;
@@ -65,14 +64,21 @@ public partial class Main : Node2D
 
 	private void BuildCritters()
 	{
-		// Farm critter: the fox in the thicket.
-		AddCritter("thicket critter", 3, 0, 3, 40f, 100f, _texCritterFox);
-		// Forest critter: the green reptile, fast and fragile.
-		AddCritter("mossback", -17, 2, 2, 55f, 120f, _texCritterReptile);
-		// Mines critter: the centipede, slow and tough.
-		AddCritter("pebbleback", 2, -15, 4, 30f, 120f, _texCritterCentipede);
-		// Exotic critter: the strange animal, fast and tough.
-		AddCritter("starling", 2, 18, 5, 65f, 120f, _texAnimalStrange);
+		// Farm critter: the thicket critter in the thicket.
+		AddCritter("thicket critter", 3, 0, 3, 40f, 100f, _texCritterThicket);
+		// Forest critter: the mossback, fast and fragile.
+		AddCritter("mossback", -17, 2, 2, 55f, 120f, _texCritterMossback);
+		// Mines critter: the pebbleback, slow and tough.
+		AddCritter("pebbleback", 2, -15, 4, 30f, 120f, _texCritterPebbleback);
+		// Exotic critter: the starling, fast and tough.
+		AddCritter("starling", 2, 18, 5, 65f, 120f, _texCritterStarling);
+		// New comfy creature wanderers: the boar charges the forest
+		// west, the cursed scarecrow haunts the forest edge, and the
+		// rot-husk shuffles the mines. Slower/tougher than their faster
+		// neighbours, per the critter HP/speed bands already in use.
+		AddCritter("gnash-boar", -22, 6, 5, 60f, 110f, _texCritterBoar);
+		AddCritter("cursed-scarecrow", -14, 4, 4, 35f, 80f, _texCritterScarecrow);
+		AddCritter("rot-husk", 0, -18, 4, 30f, 90f, _texCritterRotHusk);
 	}
 
 	private void AddCritter(string name, int gx, int gy, int hp, float speed,

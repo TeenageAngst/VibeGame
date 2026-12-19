@@ -111,8 +111,17 @@ public partial class Main : Node2D
 	private bool _shopOpen;
 
 	private int _energy = MaxEnergy;
-	private int _corn = 1;
-	private int _exoticCorn;
+	// Per-crop-kind counts (CropCatalog order). The harvest item IS the
+	// seed for its kind (the corn model: harvest corn, plant corn), so
+	// one counter drives planting, the bag, and every corn/strange-corn
+	// consumer (eating, taming, crafting, quests, shop). _corn and
+	// _exoticCorn stay as indexed views so those systems are unchanged.
+	// Starts with the single starter corn, as before.
+	private readonly int[] _cropCounts = { 1, 0, 0, 0, 0, 0, 0 };
+	private int _corn { get => _cropCounts[(int)CropKind.Corn]; set => _cropCounts[(int)CropKind.Corn] = value; }
+	private int _exoticCorn { get => _cropCounts[(int)CropKind.StrangeCorn]; set => _cropCounts[(int)CropKind.StrangeCorn] = value; }
+	// The seed E plants; Z cycles the selection.
+	private CropKind _selectedCrop = CropKind.Corn;
 	private int _gold = StartGold;
 	private int _influence;
 	private int _influenceTier;
@@ -155,6 +164,7 @@ public partial class Main : Node2D
 	private Label _influenceLabel = null!;
 	private ProgressBar _influenceBar = null!;
 	private Label _statusLabel = null!;
+	private Label _seedLabel = null!;
 	private Label _swingLabel = null!;
 	// The fading message feed (one spot, top-right under the status
 	// bar) and the tiny bottom-right menu affordance — the only
@@ -211,16 +221,11 @@ public partial class Main : Node2D
 		new Texture2D?[GroundFamilyNames.Length, GroundTerrainNames.Length, GroundVariants];
 
 	private Texture2D _texFarmland = null!;
-	// Corn (CropKind.Normal) ripens through four generated visual stages
-	// (comfy-crop-corn-stage1..4, fitted to the 256x512 / feet-at-480
-	// character contract by art/_scripts/fit_sprite.py). Strange-corn
-	// keeps the Kenney double textures below.
-	private Texture2D _texCornStage1 = null!;
-	private Texture2D _texCornStage2 = null!;
-	private Texture2D _texCornStage3 = null!;
-	private Texture2D _texCornStage4 = null!;
-	private Texture2D _texYoungDouble = null!;
-	private Texture2D _texGrownDouble = null!;
+	// Every crop kind's four fitted growth stages, [kind][stage] — the
+	// comfy ladders in art/_generated/clean (comfy-crop-<stem>-stage1..4,
+	// fitted to the 256x512 / feet-at-480 character contract by
+	// art/_scripts/fit_sprite.py). Stem per kind comes from CropCatalog.
+	private Texture2D[][] _cropStageTex = new Texture2D[CropCatalog.All.Count][];
 	// Comfy fence set (owner-approved final rolls, fitted by
 	// art/_scripts/fit_fence.py). The rail ships in two pre-mirrored
 	// orientations: plain slope -0.5 for the NW/SE tile edges, mirrored
@@ -237,11 +242,8 @@ public partial class Main : Node2D
 	private Texture2D _texFenceCornerTop = null!;
 	private Texture2D _texFenceCornerRight = null!;
 	private Texture2D _texFenceCornerLeft = null!;
-	private Texture2D _texPlanks = null!;
-	private Texture2D _texHay = null!;
 	private Texture2D _texHayBales = null!;
 	private Texture2D _texSack = null!;
-	private Texture2D _texCrate = null!;
 	private Texture2D _texLadder = null!;
 	private Texture2D _texGateClosed = null!;
 	private Texture2D _texGateOpen = null!;
@@ -261,14 +263,34 @@ public partial class Main : Node2D
 	private Texture2D _texAnimalStrange = null!;
 	// Critters: one side-on idle frame each, cleaned to the same
 	// 256x512 / feet-at-480 contract as the villagers.
-	private Texture2D _texCritterFox = null!;
-	private Texture2D _texCritterReptile = null!;
-	private Texture2D _texCritterCentipede = null!;
+	// Comfy creature set (rolls in art/creatures/raw, fitted to the
+	// 256x512 / feet-at-480 critter contract by art/_scripts/fit_creature.py):
+	// four replace the old placeholder critter art, three are new wanderers.
+	private Texture2D _texCritterThicket = null!;
+	private Texture2D _texCritterMossback = null!;
+	private Texture2D _texCritterPebbleback = null!;
+	private Texture2D _texCritterStarling = null!;
+	private Texture2D _texCritterScarecrow = null!;
+	private Texture2D _texCritterBoar = null!;
+	private Texture2D _texCritterRotHusk = null!;
+	// Comfy objects (rolls in art/objects/raw, fitted by
+	// art/_scripts/fit_objects.py): four trees as world decor and four
+	// gatherable props replacing the Kenney node sprites. The roof rolls
+	// stay study assets (no world target yet).
+	private Texture2D _texTreeFarm = null!;
+	private Texture2D _texTreeOak = null!;
+	private Texture2D _texTreePine = null!;
+	private Texture2D _texTreeExotic = null!;
+	private Texture2D _texObjectWoodLogs = null!;
+	private Texture2D _texObjectStonePile = null!;
+	private Texture2D _texObjectOreNode = null!;
+	private Texture2D _texObjectBerryBush = null!;
 
 	private double _swingCooldown;
 
 	public override void _Ready()
 	{
+		DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
 		_player = GetNode<CharacterBody2D>("World/Player");
 		_playerBody = GetNode<AnimatedSprite2D>("World/Player/Body");
 		_playerBody.SpriteFrames = Grab3dCharacter.Build("android");
@@ -330,10 +352,14 @@ public partial class Main : Node2D
 		_energyLabel = MakeHudLabel("", 20);
 		_statusLabel = MakeHudLabel("", 20);
 		var swingSpacer = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		_seedLabel = MakeHudLabel("", 20);
 		_swingLabel = MakeHudLabel("", 20);
 		rowB.AddChild(_energyLabel);
 		rowB.AddChild(_statusLabel);
 		rowB.AddChild(swingSpacer);
+		rowB.AddChild(_seedLabel);
+		var seedSpacer = new Control { CustomMinimumSize = new Vector2(28, 0) };
+		rowB.AddChild(seedSpacer);
 		rowB.AddChild(_swingLabel);
 		vbox.AddChild(rowB);
 
@@ -359,12 +385,13 @@ public partial class Main : Node2D
 		// Corn's four growth stages: fitted derivatives of the keyed
 		// art/objects/raw rolls (sources untouched), written to the
 		// generated-clean folder by art/_scripts/fit_sprite.py.
-		_texCornStage1 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage1.png");
-		_texCornStage2 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage2.png");
-		_texCornStage3 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage3.png");
-		_texCornStage4 = GD.Load<Texture2D>("res://art/_generated/clean/comfy-crop-corn-stage4.png");
-		_texYoungDouble = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornYoungDouble_E.png");
-		_texGrownDouble = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/cornDouble_E.png");
+		for (var k = 0; k < CropCatalog.All.Count; k++)
+		{
+			_cropStageTex[k] = new Texture2D[4];
+			for (var s = 1; s <= 4; s++)
+				_cropStageTex[k][s - 1] = GD.Load<Texture2D>(
+					$"res://art/_generated/clean/{CropCatalog.Get(k).StageStem}-stage{s}.png");
+		}
 		// Comfy fence set: fitted derivatives of the keyed raw rolls
 		// (sources untouched), written by art/_scripts/fit_fence.py;
 		// corners composited from those pieces by art/_scripts/make_corner.py.
@@ -374,11 +401,8 @@ public partial class Main : Node2D
 		_texFenceCornerTop = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-corner-top.png");
 		_texFenceCornerRight = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-corner-right.png");
 		_texFenceCornerLeft = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-corner-left.png");
-		_texPlanks = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/planks_E.png");
-		_texHay = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/hay_E.png");
 		_texHayBales = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/hayBales_E.png");
 		_texSack = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/sack_E.png");
-		_texCrate = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/sacksCrate_E.png");
 		_texLadder = GD.Load<Texture2D>("res://art/_packs/kenney-isometric-miniature-farm/Isometric/ladderStand_E.png");
 		// Comfy gates, pre-mirrored to lay along the corridor (gx) axis.
 		_texGateClosed = GD.Load<Texture2D>("res://art/_generated/clean/comfy-fence-gate-closed.png");
@@ -415,9 +439,21 @@ public partial class Main : Node2D
 
 		// The player's sprite is built from the Grab3D 2x sheets in
 		// Grab3dCharacter.Build, so an art swap is a slug change.
-		_texCritterFox = GD.Load<Texture2D>("res://art/_generated/clean/critter-fox.png");
-		_texCritterReptile = GD.Load<Texture2D>("res://art/_generated/clean/critter-reptile.png");
-		_texCritterCentipede = GD.Load<Texture2D>("res://art/_generated/clean/critter-centipede.png");
+		_texCritterThicket = GD.Load<Texture2D>("res://art/_generated/clean/comfy-critter-thicket.png");
+		_texCritterMossback = GD.Load<Texture2D>("res://art/_generated/clean/comfy-critter-mossback.png");
+		_texCritterPebbleback = GD.Load<Texture2D>("res://art/_generated/clean/comfy-critter-pebbleback.png");
+		_texCritterStarling = GD.Load<Texture2D>("res://art/_generated/clean/comfy-critter-starling.png");
+		_texCritterScarecrow = GD.Load<Texture2D>("res://art/_generated/clean/comfy-critter-scarecrow.png");
+		_texCritterBoar = GD.Load<Texture2D>("res://art/_generated/clean/comfy-critter-boar.png");
+		_texCritterRotHusk = GD.Load<Texture2D>("res://art/_generated/clean/comfy-critter-rothusk.png");
+		_texTreeFarm = GD.Load<Texture2D>("res://art/_generated/clean/comfy-object-farm-tree.png");
+		_texTreeOak = GD.Load<Texture2D>("res://art/_generated/clean/comfy-object-forest-oak.png");
+		_texTreePine = GD.Load<Texture2D>("res://art/_generated/clean/comfy-object-forest-pine.png");
+		_texTreeExotic = GD.Load<Texture2D>("res://art/_generated/clean/comfy-object-exotic-tree.png");
+		_texObjectWoodLogs = GD.Load<Texture2D>("res://art/_generated/clean/comfy-object-wood-logs.png");
+		_texObjectStonePile = GD.Load<Texture2D>("res://art/_generated/clean/comfy-object-stone-pile.png");
+		_texObjectOreNode = GD.Load<Texture2D>("res://art/_generated/clean/comfy-object-ore-node.png");
+		_texObjectBerryBush = GD.Load<Texture2D>("res://art/_generated/clean/comfy-object-berry-bush.png");
 
 		BuildGround();
 		BuildFences();
@@ -430,6 +466,7 @@ public partial class Main : Node2D
 		BuildCritters();
 		BuildGatherNodes();
 		BuildDecor();
+		BuildTrees();
 		BuildSwingArc();
 		BuildTargetHighlight();
 		BuildBuildModeUi();
@@ -563,14 +600,15 @@ public partial class Main : Node2D
 
 		// E acts on the highlighted target; Space is an alias. Shift
 		// prefers strange corn when planting.
-		if (code == Key.E) ActOnTarget(key.ShiftPressed);
+		if (code == Key.E) ActOnTarget();
+		if (code == Key.Z) CycleSeed();
 		if (code == Key.R) TryEat();
 		if (code == Key.Q) TrySell();
 		if (code == Key.B) TryBuyCorn();
 		if (code == Key.F) TryEatMeal();
 		if (code == Key.G) TryFertilise();
 		if (code == Key.T) TryTame();
-		if (code == Key.Space) ActOnTarget(key.ShiftPressed);
+		if (code == Key.Space) ActOnTarget();
 	}
 
 	private void HandleMove(double delta)

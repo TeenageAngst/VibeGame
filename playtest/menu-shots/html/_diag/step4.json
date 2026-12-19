@@ -1,0 +1,30 @@
+{
+ "step": 4,
+ "log": [
+  "iframe loaded 1250x625",
+  "key Enter ERROR Cannot read properties of undefined (reading 'screen')",
+  "key ArrowDown ERROR Cannot read properties of undefined (reading 'screen')",
+  "key Enter ERROR Cannot read properties of undefined (reading 'screen')"
+ ],
+ "viewport": "1250x625",
+ "dpr": 1,
+ "crt": {
+  "display": "block",
+  "visibility": "visible",
+  "opacity": "0.85",
+  "stateCrt": null
+ },
+ "errDisplay": "none",
+ "errText": "",
+ "screen": "NO STATE",
+ "started": null,
+ "bars": "n/a",
+ "musicStyle": null,
+ "hoverOrb": null,
+ "frames": {
+  "count": 2527,
+  "first": 2318.6999999284744,
+  "last": 8687,
+  "now": 8712.100000023842
+ }
+}

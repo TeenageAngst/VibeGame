@@ -53,6 +53,8 @@ public partial class Main : Node2D
 			if (plot.State == PlotState.Growing) growing++;
 		}
 		_statusLabel.Text = $"Gold: {_gold}g  ·  Plots: {ready} ready, {growing} growing, {_plots.Count - ready - growing} empty  ·  Buildings: {_buildings.Count}";
+		var seed = CropCatalog.Get(_selectedCrop);
+		_seedLabel.Text = $"Seed: {seed.Name} x{_cropCounts[(int)_selectedCrop]} (Z)";
 		_swingLabel.Text = _swingCooldown > 0
 			? $"Swing: {_swingCooldown:F1}s"
 			: "Swing: READY";
