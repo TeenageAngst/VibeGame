@@ -221,44 +221,51 @@ public partial class Main : Node2D
 			var right = !_groundCells.Contains(cell + Vector2I.Right);
 			if (up && left)
 			{
-				AddFence(world, _texFenceCornerTop, cell.X, cell.Y);
+				AddFence(world, _texFenceCornerTop, cell.X, cell.Y, -32f);
 				continue;
 			}
 			if (up && right)
 			{
-				AddFence(world, _texFenceCornerRight, cell.X, cell.Y);
+				AddFence(world, _texFenceCornerRight, cell.X, cell.Y, 0f);
 				continue;
 			}
 			if (down && left)
 			{
-				AddFence(world, _texFenceCornerLeft, cell.X, cell.Y);
+				AddFence(world, _texFenceCornerLeft, cell.X, cell.Y, 0f);
 				continue;
 			}
 			if (down && right)
 			{
-				AddFence(world, _texFenceCornerBottom, cell.X, cell.Y);
+				AddFence(world, _texFenceCornerBottom, cell.X, cell.Y, 32f);
 				continue;
 			}
 			if (down)
-				AddFence(world, _texFenceRailMirror, cell.X, cell.Y);
+				AddFence(world, _texFenceRailMirror, cell.X, cell.Y, 32f);
 			if (right)
-				AddFence(world, _texFenceRail, cell.X, cell.Y);
+				AddFence(world, _texFenceRail, cell.X, cell.Y, 32f);
 			if (up)
-				AddFence(world, _texFenceRailMirror, cell.X, cell.Y);
+				AddFence(world, _texFenceRailMirror, cell.X, cell.Y, -32f);
 			if (left)
-				AddFence(world, _texFenceRail, cell.X, cell.Y);
+				AddFence(world, _texFenceRail, cell.X, cell.Y, -32f);
 		}
 	}
 
-	private void AddFence(Node2D world, Texture2D texture, int gx, int gy)
+	private void AddFence(Node2D world, Texture2D texture, int gx, int gy, float sortBias = 0f)
 	{
+		// Shift the Y-sort anchor to the rail's actual base line without
+		// moving the sprite on screen: back rails (up/left) sort north of
+		// interior players, front rails (down/right) sort south of them.
+		var pos = IsoGrid.GridToWorld(gx, gy);
+		pos.Y += sortBias;
+		var offset = IsoGrid.TileOffset();
+		offset.Y -= sortBias;
 		var fence = new Sprite2D
 		{
 			Name = $"Fence_{gx}_{gy}",
 			Texture = texture,
-			Position = IsoGrid.GridToWorld(gx, gy),
+			Position = pos,
 			Centered = false,
-			Offset = IsoGrid.TileOffset()
+			Offset = offset
 		};
 		world.AddChild(fence);
 	}
@@ -319,15 +326,20 @@ public partial class Main : Node2D
 	{
 		// One tall fence at the thicket corner so the dark edge reads
 		// as a place, not just an empty tile.
+		var center = IsoGrid.GridToWorld(3, 0);
 		var fence = new Sprite2D
 		{
 			Name = "ThicketFence",
 			Texture = _texFenceRail,
-			Position = IsoGrid.GridToWorld(3, 0),
+			Position = center,
 			Centered = false,
 			Offset = IsoGrid.TileOffset()
 		};
 		GetNode<Node2D>("World").AddChild(fence);
+		_worldSegments.Add(new WorldSegmentObstacle(
+			center + new Vector2(-55f, 27.5f),
+			center + new Vector2(55f, -27.5f),
+			8f));
 	}
 
 	// art/pass: minimal visible wiring for the cleaned placeholder
@@ -403,10 +415,17 @@ public partial class Main : Node2D
 	private void BuildTrees()
 	{
 		var world = GetNode<Node2D>("World");
-		AddDecor(world, _texTreeFarm, Colors.White, -6, -6);
-		AddDecor(world, _texTreeOak, Colors.White, -19, -1);
-		AddDecor(world, _texTreePine, Colors.White, -19, 2);
-		AddDecor(world, _texTreeExotic, Colors.White, -1, 16);
+		AddTree(world, _texTreeFarm, -6, -6);
+		AddTree(world, _texTreeOak, -19, -1);
+		AddTree(world, _texTreePine, -19, 2);
+		AddTree(world, _texTreeExotic, -1, 16);
+	}
+
+	private void AddTree(Node2D world, Texture2D texture, int gx, int gy)
+	{
+		AddDecor(world, texture, Colors.White, gx, gy);
+		ReserveCell(new Vector2I(gx, gy));
+		_worldObstacles.Add(new WorldCircleObstacle(IsoGrid.GridToWorld(gx, gy), TreeTrunkRadius));
 	}
 
 	// Perimeter fences sit across the centre of each outer cell (grid coord
@@ -505,6 +524,182 @@ public partial class Main : Node2D
 			}
 		}
 		return best;
+	}
+
+	private readonly record struct WorldCircleObstacle(Vector2 Center, float Radius);
+	private readonly record struct WorldSegmentObstacle(Vector2 A, Vector2 B, float Radius);
+
+	private const float PlayerFootRadius = 13f;
+	private const float TreeTrunkRadius = 22f;
+	private const float GatherPropRadius = 20f;
+	private const float GatherFlowerRadius = 12f;
+	private const float SoftEntityRadius = 18f;
+	private const float SoftPushFactor = 0.35f;
+
+	private readonly List<WorldCircleObstacle> _worldObstacles = new();
+	private readonly List<WorldSegmentObstacle> _worldSegments = new();
+
+	/// <summary>
+	/// World-space foot-circle sliding collision solver. Resolves the
+	/// player's foot circle against solid building/home diamonds, tree
+	/// trunks, thicket fence rail, available gatherable props, and the
+	/// walkable perimeter using iterative normal push-out passes so
+	/// diagonal movement slides smoothly along any obstacle, followed
+	/// by gentle soft separation against NPCs and living critters.
+	/// </summary>
+	private Vector2 ResolvePlayerCollision(Vector2 proposedWorld)
+	{
+		var pos = proposedWorld;
+		for (var iter = 0; iter < 3; iter++)
+		{
+			pos = ResolveSolidObstacles(pos);
+			var clamped = ClampToWalkable(IsoGrid.WorldToGrid(pos));
+			pos = IsoGrid.GridToWorld(clamped.X, clamped.Y);
+		}
+
+		// Soft separation push against NPCs and living critters so you
+		// feel body presence without ever getting hard-trapped in a corridor.
+		var softDelta = Vector2.Zero;
+		foreach (var npc in _npcs)
+			softDelta += SoftSeparationPush(pos, npc.Node.Position, PlayerFootRadius + SoftEntityRadius);
+		foreach (var critter in _critters)
+		{
+			if (!critter.Alive) continue;
+			softDelta += SoftSeparationPush(pos, critter.Node.Position, PlayerFootRadius + SoftEntityRadius);
+		}
+		if (softDelta != Vector2.Zero)
+		{
+			pos += softDelta;
+			pos = ResolveSolidObstacles(pos);
+			var clamped = ClampToWalkable(IsoGrid.WorldToGrid(pos));
+			pos = IsoGrid.GridToWorld(clamped.X, clamped.Y);
+		}
+
+		return pos;
+	}
+
+	private Vector2 ResolveSolidObstacles(Vector2 pos)
+	{
+		// 1. Solid grid cells (village homes, placed building solid cells).
+		var grid = IsoGrid.WorldToGrid(pos);
+		var centerCell = new Vector2I(Mathf.RoundToInt(grid.X), Mathf.RoundToInt(grid.Y));
+		for (var dy = -2; dy <= 2; dy++)
+		{
+			for (var dx = -2; dx <= 2; dx++)
+			{
+				var cell = new Vector2I(centerCell.X + dx, centerCell.Y + dy);
+				if (!IsSolidBlockedCell(cell)) continue;
+				pos = PushCircleOutOfDiamond(pos, PlayerFootRadius, IsoGrid.GridToWorld(cell.X, cell.Y));
+			}
+		}
+
+		// 2. Static world circle obstacles (tree trunks).
+		foreach (var obs in _worldObstacles)
+			pos = PushCircleOutOfCircle(pos, PlayerFootRadius, obs.Center, obs.Radius);
+
+		// 3. Static world segments (thicket fence rail).
+		foreach (var seg in _worldSegments)
+			pos = PushCircleOutOfSegment(pos, PlayerFootRadius, seg.A, seg.B, seg.Radius);
+
+		// 4. Available gatherable props (stone, ore, logs, bushes, starblooms).
+		foreach (var node in _gatherNodes)
+		{
+			if (!node.Available) continue;
+			var r = node.Kind == "starbloom" ? GatherFlowerRadius : GatherPropRadius;
+			pos = PushCircleOutOfCircle(pos, PlayerFootRadius, node.Sprite.Position, r);
+		}
+
+		return pos;
+	}
+
+	private static Vector2 PushCircleOutOfCircle(Vector2 p, float rA, Vector2 c, float rB)
+	{
+		var minDist = rA + rB;
+		var diff = p - c;
+		var distSq = diff.LengthSquared();
+		if (distSq >= minDist * minDist) return p;
+		if (distSq < 0.0001f) return c + new Vector2(minDist, 0f);
+		var dist = Mathf.Sqrt(distSq);
+		return c + (diff / dist) * minDist;
+	}
+
+	private static Vector2 PushCircleOutOfSegment(Vector2 p, float rA, Vector2 a, Vector2 b, float rB)
+	{
+		var ab = b - a;
+		var lenSq = ab.LengthSquared();
+		var t = lenSq > 0.0001f ? Mathf.Clamp((p - a).Dot(ab) / lenSq, 0f, 1f) : 0f;
+		var closest = a + ab * t;
+		return PushCircleOutOfCircle(p, rA, closest, rB);
+	}
+
+	private static Vector2 PushCircleOutOfDiamond(Vector2 p, float radius, Vector2 center)
+	{
+		const float halfW = IsoGrid.TileW * 0.5f; // 128
+		const float halfH = IsoGrid.TileH * 0.5f; // 64
+		const float invSqrt5 = 0.4472136f;
+		const float twoInvSqrt5 = 0.8944272f;
+		const float centerToEdge = 57.24334f; // 128 / sqrt(5)
+
+		var d = p - center;
+		var adx = Mathf.Abs(d.X);
+		var ady = Mathf.Abs(d.Y);
+		var u = adx / halfW + ady / halfH;
+		if (u < 1f)
+		{
+			// Center of circle is inside the diamond: push out along nearest edge normal.
+			var sx = d.X >= 0f ? 1f : -1f;
+			var sy = d.Y >= 0f ? 1f : -1f;
+			var normal = new Vector2(sx * invSqrt5, sy * twoInvSqrt5);
+			var depth = (1f - u) * centerToEdge;
+			return p + normal * (depth + radius);
+		}
+
+		// Outside the diamond: find closest point on the four diamond edges.
+		var vN = center + new Vector2(0f, -halfH);
+		var vE = center + new Vector2(halfW, 0f);
+		var vS = center + new Vector2(0f, halfH);
+		var vW = center + new Vector2(-halfW, 0f);
+
+		var q = ClosestPointOnSegment(p, vN, vE);
+		var bestDistSq = p.DistanceSquaredTo(q);
+		var q2 = ClosestPointOnSegment(p, vE, vS);
+		var d2 = p.DistanceSquaredTo(q2);
+		if (d2 < bestDistSq) { bestDistSq = d2; q = q2; }
+		q2 = ClosestPointOnSegment(p, vS, vW);
+		d2 = p.DistanceSquaredTo(q2);
+		if (d2 < bestDistSq) { bestDistSq = d2; q = q2; }
+		q2 = ClosestPointOnSegment(p, vW, vN);
+		d2 = p.DistanceSquaredTo(q2);
+		if (d2 < bestDistSq) { bestDistSq = d2; q = q2; }
+
+		if (bestDistSq >= radius * radius) return p;
+		if (bestDistSq < 0.0001f)
+		{
+			var sx = d.X >= 0f ? 1f : -1f;
+			var sy = d.Y >= 0f ? 1f : -1f;
+			return p + new Vector2(sx * invSqrt5, sy * twoInvSqrt5) * radius;
+		}
+		var dist = Mathf.Sqrt(bestDistSq);
+		return q + ((p - q) / dist) * radius;
+	}
+
+	private static Vector2 ClosestPointOnSegment(Vector2 p, Vector2 a, Vector2 b)
+	{
+		var ab = b - a;
+		var lenSq = ab.LengthSquared();
+		var t = lenSq > 0.0001f ? Mathf.Clamp((p - a).Dot(ab) / lenSq, 0f, 1f) : 0f;
+		return a + ab * t;
+	}
+
+	private static Vector2 SoftSeparationPush(Vector2 p, Vector2 other, float minDist)
+	{
+		var diff = p - other;
+		var distSq = diff.LengthSquared();
+		if (distSq >= minDist * minDist) return Vector2.Zero;
+		if (distSq < 0.0001f) return new Vector2(minDist * SoftPushFactor, 0f);
+		var dist = Mathf.Sqrt(distSq);
+		var overlap = minDist - dist;
+		return (diff / dist) * (overlap * SoftPushFactor);
 	}
 
 	private string CurrentAreaName()

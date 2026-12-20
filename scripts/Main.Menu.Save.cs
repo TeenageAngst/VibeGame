@@ -488,8 +488,13 @@ public partial class Main : Node2D
 		}
 
 		// Transient UI/gameplay state resets.
+		_playerVelocity = Vector2.Zero;
 		_swingCooldown = 0;
+		_swingCooldownPulse = 0;
 		_swingArcTimer = 0;
+		_hitstopTimer = 0;
+		_shakeTimer = 0;
+		if (_camera != null) _camera.Offset = Vector2.Zero;
 		if (_swingArc != null) _swingArc.Visible = false;
 		_gateFlashTimer = 0;
 		_craftStatus = "";

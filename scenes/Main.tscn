@@ -24,6 +24,7 @@ y_sort_enabled = true
 ; it OVER every entity with Y < 0 — village/forest/mines). Home (the
 ; farm house) lives in World so it sorts against entities too.
 [node name="Home" type="Sprite2D" parent="World"]
+z_index = -1
 position = Vector2(-132, -74)
 texture = ExtResource("6_planks")
 centered = false
@@ -108,4 +109,4 @@ text = "Plots: 0 ready, 0 growing | Bag: 0 corn, 0 strange corn, 1 seed, 0 stran
 
 [node name="Hint" type="Label" parent="UI/HUD/Panel/VBox"]
 layout_mode = 2
-text = "Arrows/WASD move. E: plant/harvest nearest plot. Q: sell corn. B: buy seed (5g). R: eat (+energy, +1 seed). Space: swing tool (near the thicket critter)."
+text = "Arrows/WASD move. E: interact. Space / Click: attack. Z: cycle seed. Tab: menu."

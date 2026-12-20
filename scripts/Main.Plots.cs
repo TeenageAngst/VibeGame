@@ -64,6 +64,9 @@ public partial class Main : Node2D
 		// (ZIndex -1); the crop child keeps ZIndex 0 so it y-sorts with
 		// characters and props.
 		plotSprite.ZIndex = -1;
+		plotSprite.YSortEnabled = true;
+		cropSprite.ZAsRelative = false;
+		cropSprite.ZIndex = 0;
 
 		plotSprite.Position = IsoGrid.GridToWorld(cell.X, cell.Y);
 		plotSprite.Texture = GroundTexture(GroundTerrain.Tilled, _influenceTier, GroundVariant(cell));

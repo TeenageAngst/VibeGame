@@ -58,6 +58,11 @@ public partial class Main : Node2D
 		_swingLabel.Text = _swingCooldown > 0
 			? $"Swing: {_swingCooldown:F1}s"
 			: "Swing: READY";
+		_swingLabel.AddThemeColorOverride("font_color", _swingCooldownPulse > 0
+			? new Color(1f, 0.55f, 0.35f)
+			: _swingCooldown > 0
+				? new Color(0.8f, 0.8f, 0.85f)
+				: new Color(0.95f, 0.92f, 0.65f));
 		if (_shopOpen)
 			UpdateShopUi();
 	}
