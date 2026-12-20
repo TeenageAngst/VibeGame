@@ -16,9 +16,20 @@ namespace VibeGame;
 /// </summary>
 public partial class Main : Node2D
 {
-	// Movement tuning: screen-space WASD normalized in grid space so W/S,
-	// A/D, and diagonals cover identical grid cells/sec, with crisp ramps.
-	private const float MoveGridSpeed = 1.6f;
+	// Movement tuning: screen-space WASD with a blended speed curve.
+	// Pure grid normalization made screen speed 2:1 anisotropic (E/W 290,
+	// diag 183, N/S 145 px/s at 1.6 cells/s). The desired velocity now
+	// lerps 40% from the grid-normalized velocity toward the
+	// screen-normalized one, landing near E/W 303, diag 227, N/S 200 px/s
+	// (PR #11 review tuning; a linear blend cannot hit 300/240/190 exactly).
+	private const float MoveGridSpeed = 1.913f;
+	private const float MoveScreenSpeed = 239f;
+	private const float MoveScreenBlend = 0.4f;
+	// Walk animation scales with screen speed: SpeedScale = speed / 235,
+	// clamped to 0.75..1.35 (about 9..16 fps at the sheet's 12 fps).
+	private const float WalkAnimReferenceSpeed = 235f;
+	private const float WalkAnimMinScale = 0.75f;
+	private const float WalkAnimMaxScale = 1.35f;
 	private const float MoveAccelTime = 0.065f;
 	private const float MoveDecelTime = 0.07f;
 	private const float FacingHysteresisDeg = 28.5f; // 22.5° half-sector + 6° buffer (~12° band)
@@ -85,7 +96,7 @@ public partial class Main : Node2D
 	// nearest ready plot and harvests it, at most once per 10s.
 	// Tame reach is InteractRange, like every other touch check.
 	private const double HelperHarvestCooldownSeconds = 10.0;
-	private const float HelperSpeed = 120f;
+	private const float HelperSpeed = 160f;
 
 	private readonly List<Plot> _plots = new();
 	private readonly List<GroundTile> _groundTiles = new();
@@ -678,13 +689,15 @@ public partial class Main : Node2D
 			dir = new Vector2(x, y);
 		}
 
-		// Grid-normalized speed: preserves screen-space WASD direction while
-		// ensuring W/S, A/D, and diagonals travel at identical grid cells/sec.
+		// Blended speed: grid-normalized and screen-normalized velocities
+		// point the same way, so the lerp only reshapes speed per direction.
 		var desiredVel = Vector2.Zero;
 		if (dir != Vector2.Zero)
 		{
 			var gridDir = IsoGrid.WorldToGrid(dir).Normalized();
-			desiredVel = IsoGrid.GridToWorld(gridDir.X, gridDir.Y) * MoveGridSpeed;
+			var gridVel = IsoGrid.GridToWorld(gridDir.X, gridDir.Y) * MoveGridSpeed;
+			var screenVel = dir.Normalized() * MoveScreenSpeed;
+			desiredVel = gridVel.Lerp(screenVel, MoveScreenBlend);
 		}
 
 		var dt = (float)delta;
@@ -741,6 +754,9 @@ public partial class Main : Node2D
 	private void PlayFacingAnimation(bool moving)
 	{
 		Grab3dCharacter.PlayDirection(_playerBody, _playerFacing, moving);
+		_playerBody.SpeedScale = moving
+			? Mathf.Clamp(_playerVelocity.Length() / WalkAnimReferenceSpeed, WalkAnimMinScale, WalkAnimMaxScale)
+			: 1f;
 	}
 
 	private void UpdateCameraShake(double delta)
