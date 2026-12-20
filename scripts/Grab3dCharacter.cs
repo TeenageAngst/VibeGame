@@ -64,4 +64,23 @@ public static class Grab3dCharacter
 
 		return frames;
 	}
+
+	/// <summary>
+	/// Plays the walk or idle animation for the given facing (0..7).
+	/// When switching between two walk directions, preserves the current
+	/// frame and progress so turning never resets the stride to frame 0.
+	/// </summary>
+	public static void PlayDirection(AnimatedSprite2D body, int facing, bool moving)
+	{
+		var next = (moving ? "walk_" : "idle_") + FacingNames[((facing % 8) + 8) % 8];
+		var current = body.Animation.ToString();
+		if (current == next) return;
+
+		var keepWalkPhase = moving && current.StartsWith("walk_", StringComparison.Ordinal);
+		var frame = body.Frame;
+		var progress = body.FrameProgress;
+		body.Play(next);
+		if (keepWalkPhase)
+			body.SetFrameAndProgress(frame, progress);
+	}
 }

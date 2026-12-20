@@ -16,7 +16,23 @@ namespace VibeGame;
 /// </summary>
 public partial class Main : Node2D
 {
-	private const float Speed = 180f;
+	// Movement tuning: screen-space WASD with a blended speed curve.
+	// Pure grid normalization made screen speed 2:1 anisotropic (E/W 290,
+	// diag 183, N/S 145 px/s at 1.6 cells/s). The desired velocity now
+	// lerps 40% from the grid-normalized velocity toward the
+	// screen-normalized one, landing near E/W 303, diag 227, N/S 200 px/s
+	// (PR #11 review tuning; a linear blend cannot hit 300/240/190 exactly).
+	private const float MoveGridSpeed = 1.913f;
+	private const float MoveScreenSpeed = 239f;
+	private const float MoveScreenBlend = 0.4f;
+	// Walk animation scales with screen speed: SpeedScale = speed / 235,
+	// clamped to 0.75..1.35 (about 9..16 fps at the sheet's 12 fps).
+	private const float WalkAnimReferenceSpeed = 235f;
+	private const float WalkAnimMinScale = 0.75f;
+	private const float WalkAnimMaxScale = 1.35f;
+	private const float MoveAccelTime = 0.065f;
+	private const float MoveDecelTime = 0.07f;
+	private const float FacingHysteresisDeg = 28.5f; // 22.5° half-sector + 6° buffer (~12° band)
 	private const int MaxEnergy = 100;
 	private const int PlantEnergyCost = 5;
 	private const int HarvestEnergyCost = 5;
@@ -29,12 +45,15 @@ public partial class Main : Node2D
 	private const int SellExoticGold = 24;
 	private const int BuyCornGold = 10;
 
-	// Critter tuning.
+	// Critter & player-side combat tuning.
 	private const float CritterWanderRadius = 100f;
 	private const double CritterRespawnSeconds = 20.0;
-	private const float SwingRange = 165f;
-	private const double SwingCooldownSeconds = 0.4;
-	private const double SwingArcSeconds = 0.25;
+	private const float SwingRange = 135f;
+	private const double SwingCooldownSeconds = 0.36;
+	private const double SwingArcSeconds = 0.18;
+	private const double HitstopSeconds = 0.045;
+	private const double ShakeDuration = 0.10;
+	private const float ShakeIntensity = 3.5f;
 
 	// Reach tuning (fix/feel): every "am I close enough to touch
 	// it" check shares one radius, 165px — plots, gather nodes,
@@ -77,7 +96,7 @@ public partial class Main : Node2D
 	// nearest ready plot and harvests it, at most once per 10s.
 	// Tame reach is InteractRange, like every other touch check.
 	private const double HelperHarvestCooldownSeconds = 10.0;
-	private const float HelperSpeed = 120f;
+	private const float HelperSpeed = 160f;
 
 	private readonly List<Plot> _plots = new();
 	private readonly List<GroundTile> _groundTiles = new();
@@ -155,7 +174,9 @@ public partial class Main : Node2D
 	// Porcelain Android). _playerFacing indexes Grab3dCharacter.FacingNames
 	// clockwise from east: 0 E, 1 SE, 2 S, 3 SW, 4 W, 5 NW, 6 N, 7 NE.
 	private AnimatedSprite2D _playerBody = null!;
+	private Camera2D _camera = null!;
 	private int _playerFacing = 2;
+	private Vector2 _playerVelocity = Vector2.Zero;
 	private Sprite2D _homeSprite = null!;
 	private Label _titleLabel = null!;
 	private Label _energyLabel = null!;
@@ -193,8 +214,11 @@ public partial class Main : Node2D
 		public double Ttl;
 	}
 
-	private Polygon2D? _swingArc;
+	private Node2D? _swingArc;
 	private double _swingArcTimer;
+	private double _swingCooldownPulse;
+	private double _hitstopTimer;
+	private double _shakeTimer;
 
 	// Ground art families swap with the Influence tier (owner decision
 	// 2026-12-16): tier 0 cute, 1 fantasy, 2 diablo, 3 scifi. One texture
@@ -299,9 +323,11 @@ public partial class Main : Node2D
 			: DisplayServer.WindowMode.Fullscreen);
 		_player = GetNode<CharacterBody2D>("World/Player");
 		_playerBody = GetNode<AnimatedSprite2D>("World/Player/Body");
+		_camera = GetNode<Camera2D>("World/Player/Camera2D");
 		_playerBody.SpriteFrames = Grab3dCharacter.Build("android");
 		_playerBody.Play($"idle_{Grab3dCharacter.FacingNames[_playerFacing]}");
 		_homeSprite = GetNode<Sprite2D>("World/Home");
+		_homeSprite.ZIndex = -1;
 
 		BuildDialoguePanel();
 		BuildShopPanel();
@@ -496,7 +522,18 @@ public partial class Main : Node2D
 		if (WorldFrozen)
 		{
 			if (_targetMarker != null) _targetMarker.Visible = false;
+			if (_camera != null) _camera.Offset = Vector2.Zero;
 			UpdateMessageFeed(delta);
+			return;
+		}
+
+		UpdateCameraShake(delta);
+		if (_hitstopTimer > 0)
+		{
+			_hitstopTimer -= delta;
+			UpdateCombatVfx(delta);
+			UpdateMessageFeed(delta);
+			UpdateUi();
 			return;
 		}
 
@@ -512,15 +549,11 @@ public partial class Main : Node2D
 		HandleCritters(delta);
 		HandleNpcs(delta);
 		HandleGatherRespawn(delta);
-		if (_swingCooldown > 0) _swingCooldown -= delta;
+		if (_swingCooldown > 0) _swingCooldown = System.Math.Max(0, _swingCooldown - delta);
+		if (_swingCooldownPulse > 0) _swingCooldownPulse -= delta;
 		if (_gateFlashTimer > 0) _gateFlashTimer -= delta;
+		UpdateCombatVfx(delta);
 		UpdateMessageFeed(delta);
-		if (_swingArcTimer > 0)
-		{
-			_swingArcTimer -= delta;
-			if (_swingArcTimer <= 0 && _swingArc != null)
-				_swingArc.Visible = false;
-		}
 		UpdateUi();
 	}
 
@@ -531,10 +564,24 @@ public partial class Main : Node2D
 		// mode. Gated on Playing so a full-screen menu (which has
 		// its own focus-driven mouse handling) never lets stray
 		// clicks place buildings behind it.
-		if (@event is InputEventMouseButton buildButton && _buildModeOpen
-			&& _uiMode == UiMode.Playing)
+		if (@event is InputEventMouseButton mouseButton)
 		{
-			HandleBuildModeMouse(buildButton);
+			if (_buildModeOpen && _uiMode == UiMode.Playing)
+			{
+				HandleBuildModeMouse(mouseButton);
+				return;
+			}
+			if (mouseButton.Pressed && mouseButton.ButtonIndex == MouseButton.Left
+				&& _uiMode == UiMode.Playing && !WorldFrozen
+				&& !_shopOpen && _talkingNpc == null)
+			{
+				var cursorWorld = GetNode<Node2D>("World").GetLocalMousePosition();
+				var aim = cursorWorld - _player.GlobalPosition;
+				var dir = aim.LengthSquared() > 1f ? aim.Normalized() : FacingVector(_playerFacing);
+				FaceToward(cursorWorld);
+				TryDirectionalSwing(dir);
+				return;
+			}
 			return;
 		}
 		if (@event is not InputEventKey key || !key.Pressed || key.Echo) return;
@@ -608,8 +655,7 @@ public partial class Main : Node2D
 		if (code == Key.H) { OpenTabMenu(MenuTab.Help); return; }
 		if (code == Key.V) { ToggleHighlight(); return; }
 
-		// E acts on the highlighted target; Space is an alias. Shift
-		// prefers strange corn when planting.
+		// E = interact only; Space (or Left-Click) = directional attack.
 		if (code == Key.E) ActOnTarget();
 		if (code == Key.Z) CycleSeed();
 		if (code == Key.R) TryEat();
@@ -618,7 +664,7 @@ public partial class Main : Node2D
 		if (code == Key.F) TryEatMeal();
 		if (code == Key.G) TryFertilise();
 		if (code == Key.T) TryTame();
-		if (code == Key.Space) ActOnTarget();
+		if (code == Key.Space) TryDirectionalSwing(FacingVector(_playerFacing));
 	}
 
 	private void HandleMove(double delta)
@@ -628,7 +674,9 @@ public partial class Main : Node2D
 		// (HandleNpcs closes it past DialogueCloseRange).
 		if (WorldFrozen || _shopOpen)
 		{
+			_playerVelocity = Vector2.Zero;
 			_player.Velocity = Vector2.Zero;
+			PlayFacingAnimation(false);
 			return;
 		}
 
@@ -641,48 +689,42 @@ public partial class Main : Node2D
 			dir = new Vector2(x, y);
 		}
 
-		_player.Velocity = dir == Vector2.Zero ? Vector2.Zero : dir.Normalized() * Speed;
+		// Blended speed: grid-normalized and screen-normalized velocities
+		// point the same way, so the lerp only reshapes speed per direction.
+		var desiredVel = Vector2.Zero;
 		if (dir != Vector2.Zero)
 		{
-			// Closest of the eight sprite facings (0 = east,
-			// clockwise) to the movement vector.
-			var facing = Mathf.RoundToInt(Mathf.Atan2(dir.Y, dir.X) / (Mathf.Pi / 4f));
-			facing = ((facing % 8) + 8) % 8;
-			_playerFacing = facing;
+			var gridDir = IsoGrid.WorldToGrid(dir).Normalized();
+			var gridVel = IsoGrid.GridToWorld(gridDir.X, gridDir.Y) * MoveGridSpeed;
+			var screenVel = dir.Normalized() * MoveScreenSpeed;
+			desiredVel = gridVel.Lerp(screenVel, MoveScreenBlend);
+		}
+
+		var dt = (float)delta;
+		if (desiredVel != Vector2.Zero)
+		{
+			var accelRate = desiredVel.Length() / MoveAccelTime;
+			_playerVelocity = _playerVelocity.MoveToward(desiredVel, accelRate * dt);
+			UpdateFacingWithHysteresis(dir);
 			PlayFacingAnimation(true);
 		}
 		else
 		{
-			PlayFacingAnimation(false);
+			var decelRate = Mathf.Max(_playerVelocity.Length(), 220f) / MoveDecelTime;
+			_playerVelocity = _playerVelocity.MoveToward(Vector2.Zero, decelRate * dt);
+			PlayFacingAnimation(_playerVelocity.LengthSquared() > 25f);
 		}
-		// Capture the position BEFORE MoveAndSlide(): the player is a
-		// CharacterBody2D with no world StaticBody2D colliders, so
-		// MoveAndSlide integrates the full velocity*dt every frame and
-		// the solid-cell restore below must assign back to the
-		// pre-move position (capturing after the move would restore
-		// the position to itself — a no-op — and the player would
-		// tunnel through solid cells).
-		var beforeMove = _player.Position;
-		_player.MoveAndSlide();
 
-		// World bounds: clamp the player inside the walkable union so
-		// they can never walk off into the void.
-		var attempted = IsoGrid.WorldToGrid(_player.Position);
-		var clamped = ClampToWalkable(attempted);
-		var targetCell = new Vector2I(
-			Mathf.RoundToInt(clamped.X), Mathf.RoundToInt(clamped.Y));
-		if (IsSolidBlockedCell(targetCell))
-		{
-			_player.Position = beforeMove;
-			_player.Velocity = Vector2.Zero;
-			return; // stay where we were; do not snap into the building
-		}
-		_player.Position = IsoGrid.GridToWorld(clamped.X, clamped.Y);
+		var proposed = _player.Position + _playerVelocity * dt;
+		var attemptedGrid = IsoGrid.WorldToGrid(proposed);
+		var resolved = ResolvePlayerCollision(proposed);
+		_player.Position = resolved;
+		_player.Velocity = _playerVelocity;
 
 		// Pushing on the locked exotic gate: say why, throttled so it
 		// does not spam the status line every frame.
 		if (!ExoticGateOpen() && _gateFlashTimer <= 0
-			&& attempted.Y > FarmRect.End.Y - 1f - FenceInset && attempted.X >= 0.5f && attempted.X <= 2.5f
+			&& attemptedGrid.Y > FarmRect.End.Y - 1f - FenceInset && attemptedGrid.X >= 0.5f && attemptedGrid.X <= 2.5f
 			&& dir.Y > 0)
 		{
 			Flash("A strange stillness bars the way south. The farm must change first (Influence 25).");
@@ -690,12 +732,48 @@ public partial class Main : Node2D
 		}
 	}
 
+	private void UpdateFacingWithHysteresis(Vector2 dir)
+	{
+		var angle = Mathf.Atan2(dir.Y, dir.X);
+		var currentAngle = _playerFacing * (Mathf.Pi / 4f);
+		var diff = Mathf.Abs(Mathf.AngleDifference(currentAngle, angle));
+		if (diff <= Mathf.DegToRad(FacingHysteresisDeg)) return;
+		var facing = Mathf.RoundToInt(angle / (Mathf.Pi / 4f));
+		_playerFacing = ((facing % 8) + 8) % 8;
+	}
+
+	private void FaceToward(Vector2 worldPos)
+	{
+		var delta = worldPos - _player.GlobalPosition;
+		if (delta.LengthSquared() < 1f) return;
+		var facing = Mathf.RoundToInt(Mathf.Atan2(delta.Y, delta.X) / (Mathf.Pi / 4f));
+		_playerFacing = ((facing % 8) + 8) % 8;
+		PlayFacingAnimation(_playerVelocity.LengthSquared() > 25f);
+	}
+
 	private void PlayFacingAnimation(bool moving)
 	{
-		var name = (moving ? "walk_" : "idle_")
-			+ Grab3dCharacter.FacingNames[_playerFacing];
-		if (_playerBody.Animation.ToString() != name)
-			_playerBody.Play(name);
+		Grab3dCharacter.PlayDirection(_playerBody, _playerFacing, moving);
+		_playerBody.SpeedScale = moving
+			? Mathf.Clamp(_playerVelocity.Length() / WalkAnimReferenceSpeed, WalkAnimMinScale, WalkAnimMaxScale)
+			: 1f;
+	}
+
+	private void UpdateCameraShake(double delta)
+	{
+		if (_camera == null) return;
+		if (_shakeTimer > 0)
+		{
+			_shakeTimer -= delta;
+			var t = _shakeTimer > 0 ? (float)(_shakeTimer / ShakeDuration) : 0f;
+			_camera.Offset = new Vector2(
+				(float)GD.RandRange(-1.0, 1.0),
+				(float)GD.RandRange(-1.0, 1.0)) * (ShakeIntensity * t);
+		}
+		else
+		{
+			_camera.Offset = Vector2.Zero;
+		}
 	}
 
 	private void TryEat()

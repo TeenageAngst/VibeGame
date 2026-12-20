@@ -3,9 +3,7 @@ using Godot;
 
 namespace VibeGame;
 
-/// Target highlight: a pulsing ground diamond and action label on the
-/// exact thing E / Space will act on. Purely cosmetic — targeting lives
-/// in Main.Targeting.cs, so turning this off never changes what E does.
+/// World-space target highlight ring and prompt pill for the current E target.
 public partial class Main : Node2D
 {
 	private const float HighlightPulseSpeed = 4f;
@@ -22,7 +20,6 @@ public partial class Main : Node2D
 		{
 			Name = "TargetMarker",
 			Visible = false,
-			// Draw over crops and critters regardless of y-sort.
 			ZIndex = 90,
 			ZAsRelative = false
 		};
@@ -83,13 +80,6 @@ public partial class Main : Node2D
 		_targetMarker.Position = target.GroundPos;
 		_targetLabel.Text = TargetLabel(target);
 
-		// The ring traces the target's footprint: the four ground corners
-		// of HighlightBounds, mapped through IsoGrid and made marker-local
-		// by subtracting the marker position. For a single-cell target this
-		// is the classic diamond (0,-64) (128,0) (0,64) (-128,0). The drop
-		// seats the ring on the VISIBLE tile diamond (tile art centers ~58px
-		// below the logical GridToWorld center, see IsoGrid.TileDiamondDrop)
-		// instead of hovering above it.
 		var bounds = HighlightBounds(target);
 		var min = bounds.Position;
 		var max = bounds.End - Vector2I.One;
@@ -105,23 +95,18 @@ public partial class Main : Node2D
 			north
 		};
 
-		// Size the pill to its current text and centre it cleanly above the
-		// target/player so it never overlaps sprites or fences.
 		_targetPill.ResetSize();
 		var halfW = _targetPill.Size.X * 0.5f;
 		_targetPill.Position = target.Kind switch
 		{
 			TargetKind.Npc => new Vector2(-halfW, -256),
-			TargetKind.Critter => new Vector2(-halfW, -155),
 			TargetKind.Building => north + new Vector2(-halfW, -56),
 			_ => new Vector2(-halfW, -180)
 		};
 
-		var color = target.Kind == TargetKind.Critter
-			? new Color(1f, 0.35f, 0.3f)
-			: !TargetIsActionable(target)
-				? new Color(0.6f, 0.6f, 0.6f)
-				: new Color(1f, 0.85f, 0.3f);
+		var color = !TargetIsActionable(target)
+			? new Color(0.6f, 0.6f, 0.6f)
+			: new Color(1f, 0.85f, 0.3f);
 
 		_highlightPulse += (float)delta * HighlightPulseSpeed;
 		var alpha = 0.55f + 0.25f * Mathf.Sin(_highlightPulse);
@@ -129,10 +114,6 @@ public partial class Main : Node2D
 		_targetLabel.AddThemeColorOverride("font_color", color);
 	}
 
-	// The target's footprint in grid cells: one cell for
-	// plots / NPCs / gathers / critters (the cell nearest the target's
-	// ground position), the building's full Width x Depth footprint for
-	// buildings, and the tilled cell for dirt.
 	private Rect2I HighlightBounds(InteractTarget target)
 	{
 		if (target.Kind == TargetKind.Building && target.Building != null)

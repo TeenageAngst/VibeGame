@@ -3,14 +3,17 @@ using Godot;
 
 namespace VibeGame;
 
-/// Critters: wild wanderers, the swing, taming, and the tamed helper
-/// that harvests ready plots. A tamed critter cannot be hit by swings.
+/// Wild critters, directional combat, impact VFX, and the tamed-helper
+/// automation loop.
 public partial class Main : Node2D
 {
-	// A wild critter: a pre-rendered isometric sprite from the comfy
-	// creature set (fitted by art/_scripts/fit_creature.py). A tamed
-	// critter (feat/loop) is the farm's first helper: it walks to ready
-	// plots and harvests them, on a cooldown, instead of wandering.
+	private const float SwingArcDegrees = 115f;
+	private const float KnockbackSpeed = 340f;
+	private const double KnockbackDuration = 0.16;
+	private const double HitFlashDuration = 0.10;
+	private const double FloatingTextDuration = 0.65;
+	private const double DeathPuffDuration = 0.25;
+
 	private class Critter
 	{
 		public Node2D Node = null!;
@@ -30,53 +33,94 @@ public partial class Main : Node2D
 		public bool Tamed;
 		public double HarvestCooldown;
 		public Plot? TargetPlot;
+		public Vector2 KnockbackVel;
+		public double KnockbackTimer;
+		public double HitFlashTimer;
 	}
+
+	private sealed class FloatingTextEntry
+	{
+		public Label Label = null!;
+		public double Age;
+		public double Duration;
+	}
+
+	private sealed class DeathPuffEntry
+	{
+		public Node2D Root = null!;
+		public Sprite2D Ghost = null!;
+		public List<(Polygon2D Puff, Vector2 Dir)> Puffs = new();
+		public double Age;
+		public double Duration;
+	}
+
+	private float _swingBaseAngle;
+	private readonly List<FloatingTextEntry> _floatingTexts = new();
+	private readonly List<DeathPuffEntry> _deathPuffs = new();
 
 	private void BuildSwingArc()
 	{
-		// Gold ring at swing range, shown briefly on every swing so the
-		// player can see what the swing covers. Child of the player so
-		// it follows them; hidden until TrySwingAt() shows it.
-		// Note: no repeated seam point — a duplicated vertex makes the
-		// triangulator drop the whole polygon (found by playtest).
-		var points = new List<Vector2>();
-		const int segments = 48;
-		for (var i = 0; i < segments; i++)
-		{
-			var a = Mathf.Tau * i / segments;
-			points.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * SwingRange);
-		}
-		for (var i = segments - 1; i >= 0; i--)
-		{
-			var a = Mathf.Tau * i / segments;
-			points.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (SwingRange - 20f));
-		}
-		_swingArc = new Polygon2D
+		// Directional slash crescent oriented along the swing vector.
+		// Child of the player so it follows them; hidden until
+		// TryDirectionalSwing() triggers it.
+		_swingArc = new Node2D
 		{
 			Name = "SwingArc",
-			Polygon = points.ToArray(),
-			Color = new Color(1f, 0.85f, 0.3f, 0.55f),
+			Position = new Vector2(0, IsoGrid.TileDiamondDrop * 0.45f),
 			Visible = false,
-			// Draw over the ground tiles regardless of y-sort.
-			ZIndex = 100
+			ZIndex = 100,
+			ZAsRelative = false
 		};
+
+		var halfRad = Mathf.DegToRad(SwingArcDegrees * 0.5f);
+		const int segments = 16;
+		var outerR = SwingRange;
+		var innerR = SwingRange - 44f;
+		var polyPoints = new List<Vector2>((segments + 1) * 2);
+		var edgePoints = new Vector2[segments + 1];
+
+		for (var i = 0; i <= segments; i++)
+		{
+			var t = (float)i / segments;
+			var a = Mathf.Lerp(-halfRad, halfRad, t);
+			var p = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * outerR;
+			polyPoints.Add(p);
+			edgePoints[i] = p;
+		}
+		for (var i = segments; i >= 0; i--)
+		{
+			var t = (float)i / segments;
+			var a = Mathf.Lerp(-halfRad, halfRad, t);
+			// Taper the inner arc slightly toward the tips for a crescent feel.
+			var tipTaper = 1f - 0.18f * Mathf.Abs(t * 2f - 1f);
+			var r = Mathf.Lerp(outerR - 6f, innerR, tipTaper);
+			polyPoints.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r);
+		}
+
+		var poly = new Polygon2D
+		{
+			Name = "SlashFill",
+			Polygon = polyPoints.ToArray(),
+			Color = new Color(1f, 0.9f, 0.45f, 0.58f)
+		};
+		var edge = new Line2D
+		{
+			Name = "SlashEdge",
+			Points = edgePoints,
+			Width = 5.5f,
+			DefaultColor = new Color(1f, 0.98f, 0.85f, 0.95f)
+		};
+		_swingArc.AddChild(poly);
+		_swingArc.AddChild(edge);
 		_player.AddChild(_swingArc);
 	}
 
 	private void BuildCritters()
 	{
-		// Farm critter: the thicket critter in the thicket.
 		AddCritter("thicket critter", 3, 0, 3, 40f, 100f, _texCritterThicket, FarmRect);
-		// Forest critter: the mossback, fast and fragile.
 		AddCritter("mossback", -17, 2, 2, 55f, 120f, _texCritterMossback, ForestRect);
-		// Mines critter: the pebbleback, slow and tough.
 		AddCritter("pebbleback", 2, -15, 4, 30f, 120f, _texCritterPebbleback, MinesRect);
-		// Exotic critter: the starling, fast and tough.
 		AddCritter("starling", 2, 18, 5, 65f, 120f, _texCritterStarling, ExoticRect);
-		// New comfy creature wanderers: the boar charges the forest
-		// west, the cursed scarecrow haunts the forest edge, and the
-		// rot-husk shuffles the mines. Slower/tougher than their faster
-		// neighbours, per the critter HP/speed bands already in use.
 		AddCritter("gnash-boar", -18, 1, 5, 60f, 110f, _texCritterBoar, ForestRect);
 		AddCritter("cursed-scarecrow", -15, 3, 4, 35f, 80f, _texCritterScarecrow, ForestRect);
 		AddCritter("rot-husk", 0, -16, 4, 30f, 90f, _texCritterRotHusk, MinesRect);
@@ -87,9 +131,6 @@ public partial class Main : Node2D
 	{
 		var home = IsoGrid.GridToWorld(gx, gy);
 		var node = new Node2D { Name = $"Critter_{name}", Position = home };
-		// Soft ground shadow: the critter sprites have none baked in.
-		// Sits on the feet line (visible diamond center), not the node
-		// origin, so the grounding cue stays under the critter.
 		var shadow = new Polygon2D
 		{
 			Color = new Color(0, 0, 0, 0.2f),
@@ -97,11 +138,6 @@ public partial class Main : Node2D
 			Position = new Vector2(0, IsoGrid.TileDiamondDrop)
 		};
 		node.AddChild(shadow);
-		// One side-on idle frame, 256x512 with feet at y=480; FootOffset
-		// puts those feet on the visible diamond center (TileDiamondDrop
-		// below the node origin, the logical tile anchor). Scale must
-		// stay 1: a scaled sprite drifts its feet by (scale - 1) * 58.
-		// FlipH turns the critter around as it walks.
 		var sprite = new Sprite2D
 		{
 			Texture = texture,
@@ -139,11 +175,6 @@ public partial class Main : Node2D
 		return points;
 	}
 
-	// Clamp a wild critter inside its fenced home area so it never escapes
-	// into the void. Tamed helpers are not clamped: they steer along
-	// corridor-lane waypoints (HelperSteerPoint) and every leg of that route
-	// stays inside the walkable bounds, whereas nearest-point clamping a
-	// straight line between rooms pins them against a fence.
 	private Vector2 ClampCritterWorld(Critter critter, Vector2 worldPos)
 	{
 		if (critter.Tamed) return worldPos;
@@ -152,14 +183,11 @@ public partial class Main : Node2D
 		return IsoGrid.GridToWorld(clamped.X, clamped.Y);
 	}
 
-	// Walk a tamed helper toward a destination along the corridor route.
 	private void StepHelper(Critter critter, Vector2 dest, float speed, float delta)
 	{
 		StepCritter(critter, HelperSteerPoint(critter.Node.Position, dest) - critter.Node.Position, speed, delta);
 	}
 
-	// Move a critter and face it the way it is walking. The sprite art
-	// looks to the right, so a leftward step flips it.
 	private void StepCritter(Critter critter, Vector2 direction, float speed, float delta)
 	{
 		var step = direction.Normalized() * speed * delta;
@@ -184,6 +212,9 @@ public partial class Main : Node2D
 					critter.Tamed = false;
 					critter.TargetPlot = null;
 					critter.HarvestCooldown = 0;
+					critter.KnockbackTimer = 0;
+					critter.KnockbackVel = Vector2.Zero;
+					critter.HitFlashTimer = 0;
 					critter.Target = critter.Home;
 					if (critter.Visual is CanvasItem visual) visual.Modulate = Colors.White;
 					Flash($"Something stirs in the {critter.Name}'s haunt again...");
@@ -191,17 +222,36 @@ public partial class Main : Node2D
 				continue;
 			}
 
-			// A tamed helper does not wander: on its cooldown it
-			// walks to the nearest ready plot and harvests it, then
-			// heads home. It never needs the player to spend energy.
+			// Hit-flash decay.
+			if (critter.HitFlashTimer > 0)
+			{
+				critter.HitFlashTimer -= delta;
+				if (critter.HitFlashTimer <= 0 && critter.Visual is CanvasItem visual)
+				{
+					visual.Modulate = critter.Tamed
+						? new Color(1f, 0.85f, 0.3f)
+						: Colors.White;
+				}
+			}
+
+			// Smooth velocity-based knockback, clamped inside the critter's home area.
+			if (critter.KnockbackTimer > 0)
+			{
+				critter.KnockbackTimer -= delta;
+				var kbStep = critter.KnockbackVel * (float)delta;
+				critter.Node.Position = ClampCritterWorld(critter, critter.Node.Position + kbStep);
+				critter.KnockbackVel = critter.KnockbackVel.Lerp(Vector2.Zero, Mathf.Min(1f, 10f * (float)delta));
+				if (critter.KnockbackTimer <= 0)
+					critter.KnockbackVel = Vector2.Zero;
+				continue;
+			}
+
 			if (critter.Tamed)
 			{
 				HandleHelper(critter, delta);
 				continue;
 			}
 
-			// Wander: drift toward a target, pick a new one on arrival
-			// or every few seconds.
 			critter.WanderTimer -= delta;
 			var toTarget = critter.Target - critter.Node.Position;
 			if (toTarget.Length() < 8f || critter.WanderTimer <= 0)
@@ -221,13 +271,11 @@ public partial class Main : Node2D
 
 	private void HandleHelper(Critter critter, double delta)
 	{
-		// On a harvest run: walk to the plot, harvest on arrival.
 		if (critter.TargetPlot != null)
 		{
 			var plot = critter.TargetPlot;
 			if (plot.State != PlotState.Ready)
 			{
-				// Someone else got it first (or it was never ready).
 				critter.TargetPlot = null;
 				critter.Target = critter.Home;
 				return;
@@ -248,8 +296,6 @@ public partial class Main : Node2D
 			return;
 		}
 
-		// Between runs: cooldown, then pick the nearest ready plot.
-		// With nothing ready, drift home and wait there.
 		if (critter.HarvestCooldown > 0)
 		{
 			critter.HarvestCooldown -= delta;
@@ -273,12 +319,9 @@ public partial class Main : Node2D
 		if (best != null)
 			critter.TargetPlot = best;
 		else
-			critter.HarvestCooldown = 1.0; // check again in a second
+			critter.HarvestCooldown = 1.0;
 	}
 
-	// T tames the highlighted wild critter, if you carry a strange
-	// corn to feed it. One helper at a time; the tamed critter
-	// harvests ready plots for you (see HandleCritters).
 	private void TryTame()
 	{
 		if (HasHelper())
@@ -286,14 +329,10 @@ public partial class Main : Node2D
 			Flash("You already have a helper. One is enough for this farm.");
 			return;
 		}
-		// Taming follows the highlight now: face the wild critter you
-		// want, not merely the nearest one.
-		Critter? best = _currentTarget != null && _currentTarget.Kind == TargetKind.Critter
-			? _currentTarget.Critter
-			: null;
+		var best = FindBestTameCritter();
 		if (best == null)
 		{
-			Flash("Highlight a wild critter to tame.");
+			Flash("Move close to a wild critter to tame it.");
 			return;
 		}
 		if (_exoticCorn <= 0)
@@ -301,15 +340,41 @@ public partial class Main : Node2D
 			Flash("Taming takes a strange corn — the wild ones can smell it. (Grow one first.)");
 			return;
 		}
+		FaceToward(best.Node.GlobalPosition);
 		_exoticCorn--;
 		best.Tamed = true;
 		best.TargetPlot = null;
 		best.HarvestCooldown = 0;
-		// Gold tint so a tamed critter reads as yours, not wild.
+		best.HitFlashTimer = 0;
+		best.KnockbackTimer = 0;
 		if (best.Visual is CanvasItem visual)
 			visual.Modulate = new Color(1f, 0.85f, 0.3f);
 		Flash($"The {best.Name} eats the strange corn... and stays. It will harvest ready plots for you.");
 		GD.Print($"[helper] Tamed the {best.Name}. It now harvests ready plots.");
+	}
+
+	private Critter? FindBestTameCritter()
+	{
+		Critter? best = null;
+		var bestScore = float.MaxValue;
+		var playerPos = _player.GlobalPosition;
+		var facing = FacingVector(_playerFacing);
+		foreach (var critter in _critters)
+		{
+			if (!critter.Alive || critter.Tamed) continue;
+			var dist = playerPos.DistanceTo(critter.Node.GlobalPosition);
+			if (dist > InteractRange) continue;
+			var dot = dist > 0.001f
+				? ((critter.Node.GlobalPosition - playerPos) / dist).Dot(facing)
+				: 1f;
+			var score = dist - TargetFrontBias * dot;
+			if (score < bestScore)
+			{
+				bestScore = score;
+				best = critter;
+			}
+		}
+		return best;
 	}
 
 	private bool HasHelper()
@@ -326,32 +391,201 @@ public partial class Main : Node2D
 		return null;
 	}
 
-	private void TrySwingAt(Critter target)
+	private void TryDirectionalSwing(Vector2 swingDir)
 	{
-		if (_swingCooldown > 0) return;
+		if (_swingCooldown > 0)
+		{
+			_swingCooldownPulse = 0.16;
+			return;
+		}
+
+		var dir = swingDir.LengthSquared() > 0.0001f
+			? swingDir.Normalized()
+			: FacingVector(_playerFacing);
+
 		_swingCooldown = SwingCooldownSeconds;
+		_swingBaseAngle = dir.Angle();
 		if (_swingArc != null)
 		{
 			_swingArc.Visible = true;
+			_swingArc.Rotation = _swingBaseAngle - 0.18f;
+			_swingArc.Scale = new Vector2(0.88f, 0.88f);
+			_swingArc.Modulate = Colors.White;
 			_swingArcTimer = SwingArcSeconds;
 		}
-		// Strike the highlighted critter; every critter drops strange
-		// corn. A tamed helper is never highlighted — it works for you.
-		target.Hp--;
-		// Knock the critter away from the player a little, keeping it inside bounds.
-		var away = (target.Node.GlobalPosition - _player.GlobalPosition).Normalized();
-		target.Node.Position = ClampCritterWorld(target, target.Node.Position + away * 30f);
-		if (target.Hp <= 0)
+
+		var halfCos = Mathf.Cos(Mathf.DegToRad(SwingArcDegrees * 0.5f));
+		var playerPos = _player.GlobalPosition;
+		var hits = 0;
+
+		foreach (var critter in _critters)
 		{
-			target.Alive = false;
-			target.Node.Visible = false;
-			target.RespawnTimer = CritterRespawnSeconds;
-			_exoticCorn++;
-			Flash($"The {target.Name} drops strange corn! (Respawns in 20s.)");
+			if (!critter.Alive || critter.Tamed) continue;
+			var toCritter = critter.Node.GlobalPosition - playerPos;
+			var dist = toCritter.Length();
+			if (dist > SwingRange) continue;
+			if (dist > 12f && (toCritter / dist).Dot(dir) < halfCos) continue;
+
+			hits++;
+			critter.Hp--;
+			critter.HitFlashTimer = HitFlashDuration;
+			critter.Sprite.Modulate = new Color(4f, 4f, 4f, 1f);
+			var away = dist > 0.001f ? toCritter / dist : dir;
+			critter.KnockbackVel = away * KnockbackSpeed;
+			critter.KnockbackTimer = KnockbackDuration;
+			SpawnDamageNumber(critter.Node.GlobalPosition, "-1");
+
+			if (critter.Hp <= 0)
+			{
+				SpawnDeathPuff(critter);
+				critter.Alive = false;
+				critter.Node.Visible = false;
+				critter.KnockbackTimer = 0;
+				critter.KnockbackVel = Vector2.Zero;
+				critter.HitFlashTimer = 0;
+				critter.Sprite.Modulate = Colors.White;
+				critter.RespawnTimer = CritterRespawnSeconds;
+				_exoticCorn++;
+				Flash($"The {critter.Name} drops strange corn! (Respawns in 20s.)");
+			}
+			else
+			{
+				Flash($"Hit the {critter.Name}! ({critter.Hp} HP left.)");
+			}
 		}
-		else
+
+		if (hits > 0)
 		{
-			Flash($"Hit the {target.Name}! ({target.Hp} HP left.)");
+			_hitstopTimer = HitstopSeconds;
+			_shakeTimer = ShakeDuration;
+		}
+	}
+
+	private void SpawnDamageNumber(Vector2 worldPos, string text)
+	{
+		var label = new Label
+		{
+			Text = text,
+			Position = worldPos + new Vector2(-14f + (float)GD.RandRange(-8.0, 8.0), -110f),
+			ZIndex = 120,
+			ZAsRelative = false
+		};
+		label.AddThemeFontSizeOverride("font_size", 28);
+		label.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.35f));
+		label.AddThemeColorOverride("font_outline_color", new Color(0.18f, 0.04f, 0.04f));
+		label.AddThemeConstantOverride("outline_size", 6);
+		GetNode<Node2D>("World").AddChild(label);
+		_floatingTexts.Add(new FloatingTextEntry
+		{
+			Label = label,
+			Age = 0,
+			Duration = FloatingTextDuration
+		});
+	}
+
+	private void SpawnDeathPuff(Critter critter)
+	{
+		var world = GetNode<Node2D>("World");
+		var root = new Node2D
+		{
+			Name = $"DeathPuff_{critter.Name}",
+			Position = critter.Node.Position,
+			ZIndex = 95,
+			ZAsRelative = false
+		};
+		var ghost = new Sprite2D
+		{
+			Texture = critter.Sprite.Texture,
+			Centered = false,
+			Offset = critter.Sprite.Offset,
+			FlipH = critter.Sprite.FlipH,
+			Scale = critter.Sprite.Scale,
+			Modulate = new Color(2.5f, 2.5f, 2.5f, 0.95f)
+		};
+		root.AddChild(ghost);
+
+		var puffs = new List<(Polygon2D Puff, Vector2 Dir)>(6);
+		var blob = ShadowEllipse(18f, 14f);
+		for (var i = 0; i < 6; i++)
+		{
+			var a = Mathf.Tau * i / 6f + 0.3f;
+			var d = new Vector2(Mathf.Cos(a), Mathf.Sin(a) * 0.65f);
+			var puff = new Polygon2D
+			{
+				Polygon = blob,
+				Position = new Vector2(0, IsoGrid.TileDiamondDrop * 0.5f),
+				Color = new Color(0.95f, 0.9f, 0.8f, 0.85f)
+			};
+			root.AddChild(puff);
+			puffs.Add((puff, d));
+		}
+
+		world.AddChild(root);
+		_deathPuffs.Add(new DeathPuffEntry
+		{
+			Root = root,
+			Ghost = ghost,
+			Puffs = puffs,
+			Age = 0,
+			Duration = DeathPuffDuration
+		});
+	}
+
+	private void UpdateCombatVfx(double delta)
+	{
+		if (_swingArcTimer > 0 && _swingArc != null)
+		{
+			_swingArcTimer -= delta;
+			if (_swingArcTimer <= 0)
+			{
+				_swingArc.Visible = false;
+			}
+			else
+			{
+				var t = 1f - (float)(_swingArcTimer / SwingArcSeconds);
+				_swingArc.Rotation = _swingBaseAngle + Mathf.Lerp(-0.18f, 0.18f, t);
+				var s = Mathf.Lerp(0.88f, 1.06f, t);
+				_swingArc.Scale = new Vector2(s, s);
+				_swingArc.Modulate = new Color(1f, 1f, 1f, 1f - t * t);
+			}
+		}
+
+		for (var i = _floatingTexts.Count - 1; i >= 0; i--)
+		{
+			var entry = _floatingTexts[i];
+			entry.Age += delta;
+			if (entry.Age >= entry.Duration)
+			{
+				entry.Label.QueueFree();
+				_floatingTexts.RemoveAt(i);
+				continue;
+			}
+			var t = (float)(entry.Age / entry.Duration);
+			entry.Label.Position += new Vector2(0f, -55f * (float)delta);
+			entry.Label.Modulate = new Color(1f, 1f, 1f, 1f - t * t);
+		}
+
+		for (var i = _deathPuffs.Count - 1; i >= 0; i--)
+		{
+			var entry = _deathPuffs[i];
+			entry.Age += delta;
+			if (entry.Age >= entry.Duration)
+			{
+				entry.Root.QueueFree();
+				_deathPuffs.RemoveAt(i);
+				continue;
+			}
+			var t = (float)(entry.Age / entry.Duration);
+			var shrink = Mathf.Lerp(1f, 0.25f, t);
+			entry.Ghost.Scale = new Vector2(shrink, shrink);
+			entry.Ghost.Modulate = new Color(2.5f, 2.5f, 2.5f, 1f - t);
+			foreach (var (puff, dir) in entry.Puffs)
+			{
+				puff.Position += dir * 130f * (float)delta;
+				var ps = Mathf.Lerp(0.75f, 1.4f, t);
+				puff.Scale = new Vector2(ps, ps);
+				puff.Modulate = new Color(1f, 1f, 1f, 1f - t);
+			}
 		}
 	}
 }

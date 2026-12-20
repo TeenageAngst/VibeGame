@@ -3,13 +3,13 @@ using Godot;
 
 namespace VibeGame;
 
-/// Targeting: one registry of everything the player could act on, scored
-/// by distance and facing, with a little stickiness so the target does
-/// not flicker when two things are equidistant. The highlight (Task 5)
-/// reads _currentTarget, and E / Space act on it.
+/// Unified context-weighted interaction targeting for E (and G fertilise).
+/// Replaces strict tier lockouts so underfoot plots (including growing plots
+/// for fertilising) and faced bare dirt are cleanly selectable without
+/// distant targets hijacking focus.
 public partial class Main : Node2D
 {
-	private enum TargetKind { Plot, Npc, Gather, Critter, Building, Dirt }
+	private enum TargetKind { Plot, Npc, Gather, Building, Dirt }
 
 	private sealed class InteractTarget
 	{
@@ -17,12 +17,10 @@ public partial class Main : Node2D
 		public Plot? Plot;
 		public Npc? Npc;
 		public GatherNode? Gather;
-		public Critter? Critter;
 		public PlacedBuilding? Building;
 		public Vector2I Cell;
 		public Vector2 GroundPos;
 		public float Range;
-		public int Tier;
 		public float Score;
 	}
 
@@ -46,46 +44,41 @@ public partial class Main : Node2D
 		foreach (var plot in _plots)
 		{
 			var pos = plot.Sprite.GlobalPosition;
-			var dist = playerPos.DistanceTo(pos);
-			if (dist > InteractRange) continue;
+			if (playerPos.DistanceTo(pos) > InteractRange) continue;
 			candidates.Add(new InteractTarget
 			{
 				Kind = TargetKind.Plot,
 				Plot = plot,
+				Cell = plot.Grid,
 				GroundPos = pos,
-				Range = InteractRange,
-				Tier = plot.State == PlotState.Growing ? 2 : 1
+				Range = InteractRange
 			});
 		}
 
 		foreach (var building in _buildings)
 		{
 			var pos = BuildingInteractPoint(building);
-			var dist = playerPos.DistanceTo(pos);
-			if (dist > InteractRange) continue;
+			if (playerPos.DistanceTo(pos) > InteractRange) continue;
 			candidates.Add(new InteractTarget
 			{
 				Kind = TargetKind.Building,
 				Building = building,
 				Cell = building.Origin,
 				GroundPos = pos,
-				Range = InteractRange,
-				Tier = 1
+				Range = InteractRange
 			});
 		}
 
 		foreach (var npc in _npcs)
 		{
 			var pos = npc.Node.GlobalPosition;
-			var dist = playerPos.DistanceTo(pos);
-			if (dist > TalkRange) continue;
+			if (playerPos.DistanceTo(pos) > TalkRange) continue;
 			candidates.Add(new InteractTarget
 			{
 				Kind = TargetKind.Npc,
 				Npc = npc,
 				GroundPos = pos,
-				Range = TalkRange,
-				Tier = 1
+				Range = TalkRange
 			});
 		}
 
@@ -93,55 +86,34 @@ public partial class Main : Node2D
 		{
 			if (!node.Available) continue;
 			var pos = node.Sprite.GlobalPosition;
-			var dist = playerPos.DistanceTo(pos);
-			if (dist > InteractRange) continue;
+			if (playerPos.DistanceTo(pos) > InteractRange) continue;
 			candidates.Add(new InteractTarget
 			{
 				Kind = TargetKind.Gather,
 				Gather = node,
+				Cell = node.Grid,
 				GroundPos = pos,
-				Range = InteractRange,
-				Tier = 1
+				Range = InteractRange
 			});
 		}
 
-		foreach (var critter in _critters)
-		{
-			if (!critter.Alive || critter.Tamed) continue;
-			var pos = critter.Node.GlobalPosition;
-			var dist = playerPos.DistanceTo(pos);
-			if (dist > InteractRange) continue;
-			candidates.Add(new InteractTarget
-			{
-				Kind = TargetKind.Critter,
-				Critter = critter,
-				GroundPos = pos,
-				Range = InteractRange,
-				Tier = 1
-			});
-		}
-
-		// Bare farm dirt within +/-2 cells of the player's rounded cell
-		// (25 lookups): tier 3, so it loses to any plot / NPC / gather /
-		// critter candidate. Building footprint cells fail IsTillableCell
-		// (they are reserved), so they never appear as dirt.
-		var playerGrid = IsoGrid.WorldToGrid(_player.Position);
-		var playerCell = new Vector2I(
-			Mathf.RoundToInt(playerGrid.X),
-			Mathf.RoundToInt(playerGrid.Y));
+		// Bare tillable dirt — strictly obeys InteractRange (165px) so
+		// diagonal cells ~256px away can never be tilled from afar.
+		var playerCell = PlayerCell();
 		for (var dy = -2; dy <= 2; dy++)
 		{
 			for (var dx = -2; dx <= 2; dx++)
 			{
 				var cell = playerCell + new Vector2I(dx, dy);
 				if (!IsTillableCell(cell)) continue;
+				var pos = IsoGrid.GridToWorld(cell.X, cell.Y);
+				if (playerPos.DistanceTo(pos) > InteractRange) continue;
 				candidates.Add(new InteractTarget
 				{
 					Kind = TargetKind.Dirt,
 					Cell = cell,
-					GroundPos = IsoGrid.GridToWorld(cell.X, cell.Y),
-					Range = InteractRange,
-					Tier = 3
+					GroundPos = pos,
+					Range = InteractRange
 				});
 			}
 		}
@@ -155,37 +127,68 @@ public partial class Main : Node2D
 		return new Vector2(Mathf.Cos(a), Mathf.Sin(a));
 	}
 
-	private InteractTarget? SelectBest(List<InteractTarget> candidates, int tier)
+	private InteractTarget? SelectBest(List<InteractTarget> candidates)
 	{
 		InteractTarget? best = null;
+		var playerPos = _player.GlobalPosition;
+		var playerCell = PlayerCell();
 		var facing = FacingVector(_playerFacing);
 
 		foreach (var candidate in candidates)
 		{
-			if (candidate.Tier != tier) continue;
-			var dist = _player.GlobalPosition.DistanceTo(candidate.GroundPos);
+			var dist = playerPos.DistanceTo(candidate.GroundPos);
 			var dot = dist > 0.001f
-				? ((candidate.GroundPos - _player.GlobalPosition) / dist).Dot(facing)
+				? ((candidate.GroundPos - playerPos) / dist).Dot(facing)
 				: 0f;
-			candidate.Score = dist - TargetFrontBias * dot;
-			// The plot the player is standing on wins over anything else in
-			// range (including the stickiness margin), so E on an empty plot
-			// never locks onto a nearby critter. Only that plot is affected:
-			// every other candidate keeps plain distance + facing scoring.
-			if (candidate.Kind == TargetKind.Plot && candidate.Plot != null
-				&& candidate.Plot.Grid == PlayerCell())
-				candidate.Score -= UnderfootPlotBonus;
-			// Ties keep the first candidate in build order.
+			var score = dist - TargetFrontBias * dot;
+
+			switch (candidate.Kind)
+			{
+				case TargetKind.Plot:
+					var plot = candidate.Plot!;
+					if (plot.Grid == playerCell)
+					{
+						// Standing on a plot (empty, ready, OR growing) strongly wins.
+						score -= UnderfootPlotBonus;
+					}
+					else if (plot.State == PlotState.Growing)
+					{
+						// Growing plots are cleanly targetable when faced (e.g. for G fertilise)
+						// without stealing focus from an adjacent ready/empty plot.
+						score += dot > 0.55f ? -20f : 25f;
+					}
+					else
+					{
+						score -= 45f;
+					}
+					break;
+
+				case TargetKind.Npc:
+				case TargetKind.Gather:
+				case TargetKind.Building:
+					score -= 45f;
+					break;
+
+				case TargetKind.Dirt:
+					if (candidate.Cell == playerCell)
+						score += 0f;
+					else if (dot > 0.65f && dist < 130f)
+						score += 35f;
+					else
+						score += 75f;
+					break;
+			}
+
+			candidate.Score = score;
 			if (best == null || candidate.Score < best.Score)
 				best = candidate;
 		}
 
-		if (best == null || _currentTarget == null || _currentTarget.Tier != tier)
+		if (best == null || _currentTarget == null)
 			return best;
 
 		foreach (var candidate in candidates)
 		{
-			if (candidate.Tier != tier) continue;
 			if (!SameTarget(candidate, _currentTarget)) continue;
 			if (candidate.Score <= best.Score + TargetStickiness)
 				return candidate;
@@ -198,11 +201,7 @@ public partial class Main : Node2D
 	private void UpdateTarget()
 	{
 		var candidates = BuildCandidates();
-		// Tier order keeps dirt last: it only becomes the target when no
-		// tier-1 or tier-2 candidate exists.
-		_currentTarget = SelectBest(candidates, 1)
-			?? SelectBest(candidates, 2)
-			?? SelectBest(candidates, 3);
+		_currentTarget = SelectBest(candidates);
 	}
 
 	private static bool SameTarget(InteractTarget a, InteractTarget b)
@@ -213,7 +212,6 @@ public partial class Main : Node2D
 			TargetKind.Plot => ReferenceEquals(a.Plot, b.Plot),
 			TargetKind.Npc => ReferenceEquals(a.Npc, b.Npc),
 			TargetKind.Gather => ReferenceEquals(a.Gather, b.Gather),
-			TargetKind.Critter => ReferenceEquals(a.Critter, b.Critter),
 			TargetKind.Building => ReferenceEquals(a.Building, b.Building),
 			TargetKind.Dirt => a.Cell == b.Cell,
 			_ => false
@@ -224,6 +222,7 @@ public partial class Main : Node2D
 	{
 		var target = _currentTarget;
 		if (target == null) return;
+		FaceToward(target.GroundPos);
 		switch (target.Kind)
 		{
 			case TargetKind.Npc:
@@ -231,9 +230,6 @@ public partial class Main : Node2D
 				break;
 			case TargetKind.Gather:
 				TryGather(target.Gather!);
-				break;
-			case TargetKind.Critter:
-				TrySwingAt(target.Critter!);
 				break;
 			case TargetKind.Building:
 				InteractWithBuilding(target.Building!);
@@ -259,29 +255,28 @@ public partial class Main : Node2D
 		{
 			case TargetKind.Npc:
 				return target.Npc!.IsTrader
-					? $"{target.Npc.Name} · shop"
-					: $"{target.Npc.Name} · talk";
+					? $"[E] {target.Npc.Name} · shop"
+					: $"[E] {target.Npc.Name} · talk";
 			case TargetKind.Gather:
-				return $"{target.Gather!.Label} · gather";
-			case TargetKind.Critter:
-				return $"{target.Critter!.Name} · strike";
+				return $"[E] {target.Gather!.Label} · gather";
 			case TargetKind.Building:
-				return $"{BuildingCatalog.Get(target.Building!.Kind).Name} · interact";
+				return $"[E] {BuildingCatalog.Get(target.Building!.Kind).Name} · interact";
 			case TargetKind.Dirt:
-				return "Bare ground · till";
+				return "[E] Bare ground · till";
 			case TargetKind.Plot:
 				var plot = target.Plot!;
 				switch (plot.State)
 				{
 					case PlotState.Ready:
-						return $"{CropCatalog.Get(plot.Kind).Name} · harvest";
+						return $"[E] {CropCatalog.Get(plot.Kind).Name} · harvest";
 					case PlotState.Growing:
-						return $"Growing · {plot.Timer:0.0}s";
+						return _fertiliser > 0
+							? $"[G] Growing · {plot.Timer:0.0}s · fertilise"
+							: $"Growing · {plot.Timer:0.0}s";
 					default:
-						// E plants the SELECTED seed; Z cycles it.
 						var seed = CropCatalog.Get(_selectedCrop);
 						return _cropCounts[(int)_selectedCrop] > 0
-							? $"Empty plot · plant {seed.Name} (Z: cycle)"
+							? $"[E] Empty plot · plant {seed.Name} (Z)"
 							: $"Empty plot · no {seed.Name.ToLowerInvariant()}";
 				}
 		}
@@ -294,13 +289,13 @@ public partial class Main : Node2D
 		{
 			case TargetKind.Npc:
 			case TargetKind.Gather:
-			case TargetKind.Critter:
 			case TargetKind.Building:
 			case TargetKind.Dirt:
 				return true;
 			case TargetKind.Plot:
 				var plot = target.Plot!;
 				if (plot.State == PlotState.Ready) return true;
+				if (plot.State == PlotState.Growing) return _fertiliser > 0;
 				return plot.State == PlotState.Empty
 					&& _cropCounts[(int)_selectedCrop] > 0;
 		}
