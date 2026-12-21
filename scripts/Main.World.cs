@@ -344,8 +344,8 @@ public partial class Main : Node2D
 
 	// art/pass: minimal visible wiring for the cleaned placeholder
 	// sprites — the exotic plant and the strange animal by the thicket.
-	// The three villagers moved to BuildNpcs() (feat/npcs): they now
-	// have names, wander, dialogue and (Bram) a shop.
+	// The villagers moved to BuildNpcs() (feat/npcs): they now
+	// have names, wander, dialogue and (Sombra) a shop.
 	private void BuildArtShowcase()
 	{
 		var world = GetNode<Node2D>("World");

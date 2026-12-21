@@ -158,13 +158,14 @@ public partial class Main : Node2D
 	private bool _hasSturdyHoe;
 	private bool _hasStoneMill; // fix/feel: stone mill, corn sells +2g
 	// Quest state (feat/villagers): one simple quest per villager —
-	// 0 not offered, 1 offered (active), 2 done. Mabel wants 3 corn
-	// (reward 30g — the shop food price, 10g each, so delivering
-	// beats selling at 8g); Pip wants 2 berries (reward 1 strange
-	// corn); Bram wants the first strange corn sold (reward +10g
-	// bonus on that sale). No friendship meter, no quest-log UI —
-	// offers and completions ride on dialogue, the shop panel, and
-	// Flash messages; the done state is how each NPC "remembers".
+	// 0 not offered, 1 offered (active), 2 done. Tracer the farmer
+	// wants 3 corn (reward 30g — the shop food price, 10g each, so
+	// delivering beats selling at 8g); D.Va the farmhand wants 2
+	// berries (reward 1 strange corn); Sombra the apothecary wants
+	// the first strange corn sold (reward +10g bonus on that sale).
+	// No friendship meter, no quest-log UI — offers and completions
+	// ride on dialogue, the shop panel, and Flash messages; the done
+	// state is how each NPC "remembers".
 	private int _tracerQuest;
 	private int _dvaQuest;
 	private int _sombraQuest;
@@ -803,11 +804,11 @@ public partial class Main : Node2D
 	// when includeGathered is set (the shop) — wood, berries, stone,
 	// ore. Decrements the item, pays the player, and reports what sold
 	// so each caller can keep its own wording.
-	private bool TrySellOne(bool includeGathered, out string what, out int price, out bool bramBonus)
+	private bool TrySellOne(bool includeGathered, out string what, out int price, out bool sombraBonus)
 	{
 		what = "";
 		price = 0;
-		bramBonus = false;
+		sombraBonus = false;
 
 		if (_corn > 0)
 		{
@@ -818,12 +819,12 @@ public partial class Main : Node2D
 		else if (_exoticCorn > 0)
 		{
 			_exoticCorn--;
-			// feat/villagers: Bram's quest pays +10g on the first
-			// strange-corn sale after he asks for one.
-			var bonus = ClaimBramStrangeCornBonus();
+			// feat/villagers: Sombra's quest pays +10g on the first
+			// strange-corn sale after she asks for one.
+			var bonus = ClaimSombraStrangeCornBonus();
 			what = "strange corn";
 			price = SellExoticGold + bonus;
-			bramBonus = bonus > 0;
+			sombraBonus = bonus > 0;
 		}
 		else if (includeGathered && _wood > 0) { _wood--; what = "wood"; price = ShopSellWoodGold; }
 		else if (includeGathered && _berries > 0) { _berries--; what = "berries"; price = ShopSellBerriesGold; }
@@ -843,7 +844,7 @@ public partial class Main : Node2D
 		// Normal corn sells first; exotic corn only sells once the
 		// ordinary stock is gone, so you don't sell it by accident.
 		// Gatherables are shop-only, so the Q key never sells them.
-		if (!TrySellOne(includeGathered: false, out var what, out var price, out var bramBonus))
+		if (!TrySellOne(includeGathered: false, out var what, out var price, out var sombraBonus))
 		{
 			Flash("Nothing to sell.");
 			return;
@@ -852,8 +853,8 @@ public partial class Main : Node2D
 		if (what == "corn")
 			Flash($"Sold corn for {price}g.");
 		else
-			Flash(bramBonus
-				? $"Sold strange corn for {price}g — Bram's bonus for the first of the season."
+			Flash(sombraBonus
+				? $"Sold strange corn for {price}g — Sombra's bonus for the first of the season."
 				: $"Sold strange corn for {SellExoticGold}g. The buyer does not ask questions.");
 	}
 
@@ -869,18 +870,18 @@ public partial class Main : Node2D
 		Flash("Bought corn.");
 	}
 
-	// feat/villagers: Bram's quest — sell him the first strange corn
-	// after he asks for one, and he pays +10g over the going rate.
+	// feat/villagers: Sombra's quest — sell her the first strange corn
+	// after she asks for one, and she pays +10g over the going rate.
 	// This *claims* the bonus: it flips the quest to done and prints,
 	// so any positive return means this sale fired it. Both sale paths
 	// (Q and the shop's S) call it via TrySellOne, so either one
-	// completes it; flipping the quest is also how Bram "remembers"
+	// completes it; flipping the quest is also how Sombra "remembers"
 	// the sale afterwards (see ShopItemsText).
-	private int ClaimBramStrangeCornBonus()
+	private int ClaimSombraStrangeCornBonus()
 	{
 		if (_sombraQuest != 1) return 0;
 		_sombraQuest = 2;
-		GD.Print("[quest] Bram's quest done: first strange corn sold (+10g bonus).");
+		GD.Print("[quest] Sombra's quest done: first strange corn sold (+10g bonus).");
 		return 10;
 	}
 

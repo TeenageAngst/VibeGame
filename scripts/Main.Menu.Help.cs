@@ -27,9 +27,9 @@ public partial class Main : Node2D
 				"C — open the Craft tab · H — open the Help tab",
 				"M — pause · Esc — back / resume",
 				"↑/↓ select · E/Enter confirm · ←/→ switch tabs"),
-			MakeSection("Bram's shop",
+			MakeSection("Sombra's apothecary",
 				"1 / 2 — buy · S — sell · Esc — close",
-				"Talk to Bram to open it; the world keeps ticking.")
+				"Talk to Sombra to open it; the world keeps ticking.")
 		};
 	}
 }

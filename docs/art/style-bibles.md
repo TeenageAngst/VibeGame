@@ -155,6 +155,11 @@ families:
   hairstyles and attire. NOT storybook/painterly, NOT cutesy (owner
   correction: "it's not cutesy for them"). Identity pins (skin/eye/hair
   color) read from the ref first, every time.
+- **Active recast (owner decision 2026-12-21):** Tracer, Mercy, D.Va,
+  Widowmaker and Sombra are the in-game villagers, using the
+  **fantasy/medieval** set as their identity anchors. Their sprite sets are
+  fitted by `art/_scripts/fit_villager.py` (256×512 idle, 4-frame walk strip,
+  feet at y=480). The Cute set stays a frozen alternate.
 
 ## Cross-family consistency checks (per batch review)
 
