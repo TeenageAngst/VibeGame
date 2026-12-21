@@ -68,9 +68,9 @@ public partial class Main : Node2D
 	private string ShopItemsText()
 	{
 		var text = $"1  Corn          10g\n2  Strange corn  30g\n\nS  Sell: corn {CornSellPrice()}g · strange corn 24g · wood 3g · berries 2g · stone 3g · ore 6g\n\n1 / 2 buy  ·  S sell  ·  Esc close";
-		if (_bramQuest == 1)
+		if (_sombraQuest == 1)
 			text += "\n\nBram wants: 1 strange corn (sell with S) — pays 10g extra.";
-		else if (_bramQuest == 2)
+		else if (_sombraQuest == 2)
 			text += "\n\nBram remembers your first strange corn.";
 		return text;
 	}
@@ -82,9 +82,9 @@ public partial class Main : Node2D
 		// feat/villagers: the first shop visit is Bram's quest
 		// offer — sell him the first strange corn of the season
 		// for +10g over the going rate.
-		if (_bramQuest == 0)
+		if (_sombraQuest == 0)
 		{
-			_bramQuest = 1;
+			_sombraQuest = 1;
 			_shopMessage.Text = "Bram: \"First strange corn of the season — sell me one and I'll pay 10g over the rate.\"";
 			GD.Print("[quest] Bram's quest offered: sell a strange corn for +10g.");
 		}

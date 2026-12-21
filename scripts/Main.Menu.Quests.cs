@@ -12,15 +12,15 @@ public partial class Main : Node2D
 		return new List<MenuSection>
 		{
 			MakeSection("Mabel",
-				$"State: {QuestState(_mabelQuest)}",
+				$"State: {QuestState(_tracerQuest)}",
 				"Requirement: bring 3 corn",
 				"Reward: 30g"),
 			MakeSection("Pip",
-				$"State: {QuestState(_pipQuest)}",
+				$"State: {QuestState(_dvaQuest)}",
 				"Requirement: bring 2 berries",
 				"Reward: 1 strange corn"),
 			MakeSection("Bram",
-				$"State: {QuestState(_bramQuest)}",
+				$"State: {QuestState(_sombraQuest)}",
 				"Requirement: sell your first strange corn to Bram",
 				"Reward: +10g on that sale")
 		};

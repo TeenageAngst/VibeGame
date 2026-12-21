@@ -165,9 +165,9 @@ public partial class Main : Node2D
 	// bonus on that sale). No friendship meter, no quest-log UI —
 	// offers and completions ride on dialogue, the shop panel, and
 	// Flash messages; the done state is how each NPC "remembers".
-	private int _mabelQuest;
-	private int _pipQuest;
-	private int _bramQuest;
+	private int _tracerQuest;
+	private int _dvaQuest;
+	private int _sombraQuest;
 
 	private CharacterBody2D _player = null!;
 	// The player is an animated 8-direction isometric sprite (Grab3D
@@ -869,8 +869,8 @@ public partial class Main : Node2D
 	// the sale afterwards (see ShopItemsText).
 	private int ClaimBramStrangeCornBonus()
 	{
-		if (_bramQuest != 1) return 0;
-		_bramQuest = 2;
+		if (_sombraQuest != 1) return 0;
+		_sombraQuest = 2;
 		GD.Print("[quest] Bram's quest done: first strange corn sold (+10g bonus).");
 		return 10;
 	}

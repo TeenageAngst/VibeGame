@@ -206,19 +206,19 @@ public partial class Main : Node2D
 	// ClaimBramStrangeCornBonus, Main.cs).
 	private void CompleteQuestIfReady(Npc npc)
 	{
-		if (npc.Name == "Mabel" && _mabelQuest == 1 && _corn >= 3)
+		if (npc.Name == "Mabel" && _tracerQuest == 1 && _corn >= 3)
 		{
 			_corn -= 3;
 			_gold += 30;
-			_mabelQuest = 2;
+			_tracerQuest = 2;
 			Flash("Mabel beams: \"Three good corn — the pantry's full, dear.\" +30g.");
 			GD.Print("[quest] Mabel's quest done: 3 corn delivered, +30g.");
 		}
-		else if (npc.Name == "Pip" && _pipQuest == 1 && _berries >= 2)
+		else if (npc.Name == "Pip" && _dvaQuest == 1 && _berries >= 2)
 		{
 			_berries -= 2;
 			_exoticCorn++;
-			_pipQuest = 2;
+			_dvaQuest = 2;
 			Flash("Pip grins: \"Fine cuttings, these. Here's the strange corn I saved.\" +1 strange corn.");
 			GD.Print("[quest] Pip's quest done: 2 berries delivered, +1 strange corn.");
 		}
@@ -226,14 +226,14 @@ public partial class Main : Node2D
 
 	private void OfferQuestIfNew(Npc npc)
 	{
-		if (npc.Name == "Mabel" && _mabelQuest == 0)
+		if (npc.Name == "Mabel" && _tracerQuest == 0)
 		{
-			_mabelQuest = 1;
+			_tracerQuest = 1;
 			GD.Print("[quest] Mabel's quest offered: bring 3 corn for 30g.");
 		}
-		else if (npc.Name == "Pip" && _pipQuest == 0)
+		else if (npc.Name == "Pip" && _dvaQuest == 0)
 		{
-			_pipQuest = 1;
+			_dvaQuest = 1;
 			GD.Print("[quest] Pip's quest offered: bring 2 berries for strange corn.");
 		}
 	}
@@ -283,7 +283,7 @@ public partial class Main : Node2D
 			var lines = new List<string>
 			{
 				opener,
-				_mabelQuest == 2
+				_tracerQuest == 2
 					? "Mabel: \"You brought the corn — the pantry's full, dear. This farm feeds us because you feed it.\""
 					: "Mabel: \"The pantry's running low, dear. Bring me 3 corn and I'll pay you 30g for the trouble.\"",
 				"Mabel: \"Your corn grows straight and true. Whatever else you grow... keep it fed, and keep it kind.\"",
@@ -305,7 +305,7 @@ public partial class Main : Node2D
 			lines.Add("Pip: \"Water the strange corn twice and talk to it once. Or is it the other way round? I forget.\"");
 			// feat/villagers: quest line second, right after the
 			// opener — the ask while open, the memory once done.
-			lines.Insert(1, _pipQuest == 2
+			lines.Insert(1, _dvaQuest == 2
 				? "Pip: \"Those berries made fine cuttings, thanks. The grove remembers kindness, and so do I.\""
 				: "Pip: \"I'm short on berries for my cuttings — bring me 2 and I'll trade you strange corn I saved.\"");
 			return lines;
