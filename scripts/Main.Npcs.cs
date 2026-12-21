@@ -3,19 +3,27 @@ using Godot;
 
 namespace VibeGame;
 
-/// Villagers: Mabel, Bram (trader) and Pip — wander, talk range,
-/// tier-conditional dialogue, and the dialogue panel. Talking to Bram
-/// opens the shop (Main.Shop.cs) instead of a dialogue.
+/// Villagers (recast feat/overwatch-villagers): Tracer (farmer), D.Va
+/// (farmhand), Sombra (apothecary, trader), Mercy (healer) and
+/// Widowmaker (seamstress) — wander, talk range, tier-conditional
+/// dialogue, and the dialogue panel. Talking to Sombra opens the shop
+/// (Main.Shop.cs) instead of a dialogue.
 public partial class Main : Node2D
 {
-	// A villager: cleaned placeholder sprite, slow wander in a small
-	// home patch of the village, a few dialogue lines, and (for Bram)
-	// a shop. NPCs never leave the village rect and never cross a plot.
+	// A villager: cleaned sprite set (one idle frame plus an optional
+	// 4-frame walk strip), slow wander in a small home patch of the
+	// village, a few dialogue lines, and (for Sombra) a shop. NPCs never
+	// leave the village rect and never cross a plot.
 	private class Npc
 	{
 		public Node2D Node = null!;
 		public string Name = "";
 		public string Role = "";
+		public Sprite2D Sprite = null!;
+		public Texture2D IdleTexture = null!;
+		public Texture2D? WalkTexture;
+		public double WalkClock;
+		public bool FacingLeft;
 		public Vector2 Home;
 		public Vector2 Target;
 		public double WanderTimer;
@@ -26,32 +34,46 @@ public partial class Main : Node2D
 		public int LineIndex;
 	}
 
-	// feat/villagers: the three cleaned villager sprites, each with a
-	// distinct home patch in the village west of the forest — Mabel by
-	// the north-west home (-28,3), Bram by the north-east home
-	// (-25,3), Pip by the south home (-28,8). Homes are 500+px apart
-	// (talk range is 150px, wander ±70px), so standing at one villager
-	// can no longer put a neighbour in talk range. Each HomeRect keeps
-	// the wander patch clear of the home footprint (a home covers two
-	// cells; the patch is three).
+	// Slugs in sheet/loop order: one idle frame per slug, plus a 4-frame
+	// walk strip for every slug that passed the art review. A fallback
+	// slug (Task 2 of the recast) has no walk file, so WalkTexture stays
+	// null and it keeps the static anchor fit (idle only, facing right).
+	private static readonly string[] VillagerSlugs = { "tracer", "dva", "sombra", "mercy", "widowmaker" };
+	private const double WalkAnimFps = 8.0;
+
+	// feat/overwatch-villagers: the five recast villagers, each with a
+	// distinct home patch in the village west of the forest — Tracer by
+	// (-29,3), D.Va by (-29,8), Sombra (apothecary, trader) by (-25,3),
+	// Mercy by (-25,6) and Widowmaker by (-26,8). Homes are at least
+	// 389px apart (worst case after ±70px wander ≈ 249px), so standing
+	// at one villager never puts a neighbour in talk range (150px). Each
+	// HomeRect stays inside VillageRect and clear of the three 2x2 home
+	// footprints (a home covers two cells; the patch is three).
 	private void BuildNpcs()
 	{
-		AddNpc("Mabel", "elder farmer", _texVillager1, -28, 3, false);
-		AddNpc("Bram", "shopkeeper", _texVillager2, -25, 3, true);
-		AddNpc("Pip", "gardener", _texVillager3, -28, 8, false);
+		AddNpc("Tracer", "farmer", "tracer", -29, 3, false);
+		AddNpc("D.Va", "farmhand", "dva", -29, 8, false);
+		AddNpc("Sombra", "apothecary", "sombra", -25, 3, true);
+		AddNpc("Mercy", "healer", "mercy", -25, 6, false);
+		AddNpc("Widowmaker", "seamstress", "widowmaker", -26, 8, false);
 	}
 
-	private void AddNpc(string name, string role, Texture2D texture,
+	// Lookup keys are the sprite slug (same key as _texVillagerIdle /
+	// _texVillagerWalk); the node name uses the slug too, because a '.'
+	// (D.Va) is illegal in a Godot node name.
+	private void AddNpc(string name, string role, string slug,
 		int homeGx, int homeGy, bool isTrader)
 	{
+		var idle = _texVillagerIdle[slug];
+		var walk = _texVillagerWalk.TryGetValue(slug, out var w) ? w : null;
 		var home = IsoGrid.GridToWorld(homeGx, homeGy);
-		var node = new Node2D { Name = $"Npc_{name}", Position = home };
+		var node = new Node2D { Name = $"Npc_{slug}", Position = home };
 		// Villager sprites are 256x512 with feet at y≈480; FootOffset
 		// lands those feet on the visible diamond center, the same line
 		// as crops, critters and the target ring.
 		var sprite = new Sprite2D
 		{
-			Texture = texture,
+			Texture = idle,
 			Centered = false,
 			Offset = IsoGrid.FootOffset()
 		};
@@ -79,6 +101,9 @@ public partial class Main : Node2D
 			Node = node,
 			Name = name,
 			Role = role,
+			Sprite = sprite,
+			IdleTexture = idle,
+			WalkTexture = walk,
 			Home = home,
 			Target = home,
 			HomeRect = new Rect2I(homeGx - 1, homeGy - 1, 3, 3),
@@ -134,6 +159,7 @@ public partial class Main : Node2D
 	{
 		foreach (var npc in _npcs)
 		{
+			var moving = false;
 			// Slow wander, same shape as the critters, but the target
 			// is clamped into the NPC's home patch (itself inside the
 			// village rect), so an NPC can never reach a fence or a
@@ -153,7 +179,33 @@ public partial class Main : Node2D
 				npc.Node.Position = ClampNpcPosition(
 					npc.Node.Position + toTarget.Normalized() * npc.Speed * (float)delta,
 					npc.HomeRect);
+				moving = true;
+				npc.FacingLeft = toTarget.X < 0;
+				// Walk strip: 4 frames at WalkAnimFps, indexed off a clock
+				// that only advances while walking (so the cycle resumes
+				// where it left off instead of snapping to frame 0 on
+				// every step). Texture/Hframes/Frame always switch together.
+				if (npc.WalkTexture != null)
+				{
+					npc.WalkClock += delta;
+					npc.Sprite.Texture = npc.WalkTexture;
+					npc.Sprite.Hframes = 4;
+					npc.Sprite.Frame = (int)(npc.WalkClock * WalkAnimFps) % 4;
+				}
 			}
+			// Stopped: back to the single-frame idle so the 256x512 idle
+			// is never sliced 4 ways (restores Hframes = 1, Frame = 0).
+			// A fallback NPC (no walk strip) never left its idle.
+			if (!moving && npc.WalkTexture != null)
+			{
+				npc.Sprite.Texture = npc.IdleTexture;
+				npc.Sprite.Hframes = 1;
+				npc.Sprite.Frame = 0;
+			}
+			// Walk strips face right; mirror for leftward travel. Fallback
+			// NPCs stay unflipped (idle only, facing right).
+			if (npc.WalkTexture != null)
+				npc.Sprite.FlipH = npc.FacingLeft;
 		}
 
 		// Walking away from a chat ends it. Never while Bram's shop

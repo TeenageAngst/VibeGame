@@ -275,13 +275,16 @@ public partial class Main : Node2D
 	// art/_generated/clean/. The exotic grove floor has no art-family
 	// equivalent and keeps its generated tile at every influence tier; the
 	// exotic plant is a gatherable; the strange animal is the exotic
-	// critter. The villagers got their roles in feat/npcs: Mabel, Bram
-	// (trader) and Pip — see BuildNpcs(). (Forest/mine floors moved to the
-	// per-tier family bank above.)
+	// critter. The villagers were recast in feat/overwatch-villagers:
+	// Tracer, D.Va, Sombra (trader), Mercy and Widowmaker — see
+	// BuildNpcs(). (Forest/mine floors moved to the per-tier family bank
+	// above.)
 	private Texture2D _texGroundExotic = null!;
-	private Texture2D _texVillager1 = null!;
-	private Texture2D _texVillager2 = null!;
-	private Texture2D _texVillager3 = null!;
+	// Villager sprite sets (recast 2026-12-21): one idle frame per slug,
+	// plus an optional 4-frame walk strip (missing when a slug fell back
+	// to the static approved-roll fit).
+	private readonly Dictionary<string, Texture2D> _texVillagerIdle = new();
+	private readonly Dictionary<string, Texture2D> _texVillagerWalk = new();
 	private Texture2D _texExoticPlant = null!;
 	private Texture2D _texAnimalStrange = null!;
 	// Critters: one side-on idle frame each, cleaned to the same
@@ -461,9 +464,15 @@ public partial class Main : Node2D
 					: null;
 			}
 		_texGroundExotic = GD.Load<Texture2D>("res://art/_generated/clean/ground-exotic.png");
-		_texVillager1 = GD.Load<Texture2D>("res://art/_generated/clean/villager-1.png");
-		_texVillager2 = GD.Load<Texture2D>("res://art/_generated/clean/villager-2.png");
-		_texVillager3 = GD.Load<Texture2D>("res://art/_generated/clean/villager-3.png");
+		_texVillagerIdle.Clear();
+		_texVillagerWalk.Clear();
+		foreach (var slug in VillagerSlugs)
+		{
+			_texVillagerIdle[slug] = GD.Load<Texture2D>($"res://art/_generated/clean/villager-{slug}-idle.png");
+			var walkPath = $"res://art/_generated/clean/villager-{slug}-walk.png";
+			if (ResourceLoader.Exists(walkPath))
+				_texVillagerWalk[slug] = GD.Load<Texture2D>(walkPath);
+		}
 		_texExoticPlant = GD.Load<Texture2D>("res://art/_generated/clean/exotic-plant.png");
 		_texAnimalStrange = GD.Load<Texture2D>("res://art/_generated/clean/animal-strange.png");
 
