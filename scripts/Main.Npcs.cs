@@ -208,7 +208,7 @@ public partial class Main : Node2D
 				npc.Sprite.FlipH = npc.FacingLeft;
 		}
 
-		// Walking away from a chat ends it. Never while Bram's shop
+		// Walking away from a chat ends it. Never while Sombra's shop
 		// is open: the shop rides on the same dialogue coupling, and
 		// CloseShop is the one thing that tears it down.
 		if (_talkingNpc != null
@@ -234,7 +234,7 @@ public partial class Main : Node2D
 		if (npc.IsTrader)
 		{
 			// Talking to the trader opens the shop, not a dialogue.
-			// (Bram's quest offer lives in OpenShop, Main.Shop.cs.)
+			// (Sombra's quest offer lives in OpenShop, Main.Shop.cs.)
 			OpenShop();
 			return;
 		}
@@ -250,43 +250,43 @@ public partial class Main : Node2D
 		GD.Print($"[npc] Talked to {npc.Name} ({npc.Role}).");
 	}
 
-	// feat/villagers: one-step fetch quests, paid on talk. Mabel
-	// takes 3 corn for 30g; Pip takes 2 berries for strange corn.
+	// feat/villagers: one-step fetch quests, paid on talk. Tracer
+	// takes 3 corn for 30g; D.Va takes 2 berries for 1 strange corn.
 	// The reward always beats selling (corn 8g, berries 2g), so a
 	// delivery is never a loss — the quest is a reason to talk, not
-	// a tax. Bram's quest is a sale, not a handover (see
-	// ClaimBramStrangeCornBonus, Main.cs).
+	// a tax. Sombra's quest is the first-strange-corn sale bonus,
+	// not a handover (claimed in Main.cs).
 	private void CompleteQuestIfReady(Npc npc)
 	{
-		if (npc.Name == "Mabel" && _tracerQuest == 1 && _corn >= 3)
+		if (npc.Name == "Tracer" && _tracerQuest == 1 && _corn >= 3)
 		{
 			_corn -= 3;
 			_gold += 30;
 			_tracerQuest = 2;
-			Flash("Mabel beams: \"Three good corn — the pantry's full, dear.\" +30g.");
-			GD.Print("[quest] Mabel's quest done: 3 corn delivered, +30g.");
+			Flash("Tracer beams: \"Three good corn — pantry's stocked! You're quicker than me.\" +30g.");
+			GD.Print("[quest] Tracer's quest done: 3 corn delivered, +30g.");
 		}
-		else if (npc.Name == "Pip" && _dvaQuest == 1 && _berries >= 2)
+		else if (npc.Name == "D.Va" && _dvaQuest == 1 && _berries >= 2)
 		{
 			_berries -= 2;
 			_exoticCorn++;
 			_dvaQuest = 2;
-			Flash("Pip grins: \"Fine cuttings, these. Here's the strange corn I saved.\" +1 strange corn.");
-			GD.Print("[quest] Pip's quest done: 2 berries delivered, +1 strange corn.");
+			Flash("D.Va grins: \"Fine berries! Here's the strange corn I saved — GG!\" +1 strange corn.");
+			GD.Print("[quest] D.Va's quest done: 2 berries delivered, +1 strange corn.");
 		}
 	}
 
 	private void OfferQuestIfNew(Npc npc)
 	{
-		if (npc.Name == "Mabel" && _tracerQuest == 0)
+		if (npc.Name == "Tracer" && _tracerQuest == 0)
 		{
 			_tracerQuest = 1;
-			GD.Print("[quest] Mabel's quest offered: bring 3 corn for 30g.");
+			GD.Print("[quest] Tracer's quest offered: bring 3 corn for 30g.");
 		}
-		else if (npc.Name == "Pip" && _dvaQuest == 0)
+		else if (npc.Name == "D.Va" && _dvaQuest == 0)
 		{
 			_dvaQuest = 1;
-			GD.Print("[quest] Pip's quest offered: bring 2 berries for strange corn.");
+			GD.Print("[quest] D.Va's quest offered: bring 2 berries for strange corn.");
 		}
 	}
 
@@ -317,49 +317,80 @@ public partial class Main : Node2D
 	}
 
 	// Dialogue is computed at talk time so it can react to Influence:
-	// Mabel's opener and Pip's third line change once the farm starts
-	// changing (tier 1, Influence 25 — the same threshold that opens
-	// the exotic grove). feat/villagers: Mabel also gets a tier-2
-	// opener (she remembers the farm changing again at 50), and each
-	// villager carries a quest line second — the ask while the quest
-	// is open, the memory line once it is done.
+	// each villager's opener changes once the farm starts changing
+	// (tier 1, Influence 25 — the same threshold that opens the exotic
+	// grove) and again at tier 2 (Influence 50 — the preserves tier).
+	// feat/villagers: Tracer and D.Va also carry a quest line second —
+	// the ask while the quest is open, the memory line once it is done.
 	private List<string> DialogueLines(Npc npc)
 	{
-		if (npc.Name == "Mabel")
+		if (npc.Name == "Tracer")
 		{
-			var opener = _influenceTier >= 2
-				? "Mabel: \"The farm hums different now — deeper, like a held breath. Whatever you're growing, dear, it's listening back.\""
-				: _influenceTier >= 1
-					? "Mabel: \"The farm hums at dusk now — I feel it in my knees before I hear it. Something's waking, dear. Mind what you feed it.\""
-					: "Mabel: \"Sixty years I've tilled this dirt and it never once hummed. Mind what you plant, dear.\"";
+			var opener = _influenceTier >= Influence.PreservesTier
+				? "Tracer: \"That hum's everywhere now — like the farm's holding its breath for the drop. Whatever you're growing, don't slow down!\""
+				: _influenceTier >= Influence.GateTier
+					? "Tracer: \"Whoa — the whole farm's humming now. I ran a lap just to feel it. Something's waking up out there, so keep up!\""
+					: "Tracer: \"You're the new farmer? Brilliant! I'm Tracer — fastest hands in the village. Keep those plots moving, yeah?\"";
 			var lines = new List<string>
 			{
 				opener,
 				_tracerQuest == 2
-					? "Mabel: \"You brought the corn — the pantry's full, dear. This farm feeds us because you feed it.\""
-					: "Mabel: \"The pantry's running low, dear. Bring me 3 corn and I'll pay you 30g for the trouble.\"",
-				"Mabel: \"Your corn grows straight and true. Whatever else you grow... keep it fed, and keep it kind.\"",
-				"Mabel: \"Bram overcharges for corn, but his coin is honest. Pip knows the grove better than any of us.\""
+					? "Tracer: \"Three corn, just like that — pantry's stocked and you beat my record. Didn't think that was possible.\""
+					: "Tracer: \"Running low on corn here — bring me 3 and I'll make it worth 30g. Quick as you like!\"",
+				"Tracer: \"D.Va hauls the crates, Sombra keeps the shelves stocked with remedies, Mercy patches up whoever ignores them. Me? I keep everyone moving.\"",
+				"Tracer: \"If the corn ever starts glowing purple, come find me first. I've got a feeling things are about to get interesting.\""
 			};
 			return lines;
 		}
-		if (npc.Name == "Pip")
+		if (npc.Name == "D.Va")
 		{
 			var lines = new List<string>
 			{
-				"Pip: \"The grove to the south? The way only opens when the farm itself changes. Grow something strange — the land will notice.\"",
-				"Pip: \"Starblooms fold into strange corn if you gather them gentle. Plant that, and the farm starts to hum.\""
+				"D.Va: \"The grove to the south? It only unlocks when the farm itself changes. Grow something strange — the land will notice. Trust me, I've done the grind.\"",
+				"D.Va: \"Starblooms fold into strange corn if you gather them gentle. Plant that, and the farm starts to hum — that's the good RNG.\""
 			};
 			if (_influenceTier >= Influence.GateTier)
-				lines.Add("Pip: \"See? The gate stands open. Mind the starling — it bites, and it drops strange corn when it falls.\"");
+				lines.Add("D.Va: \"See? Gate's open. Watch the starling — it bites, and it drops strange corn when it goes down.\"");
 			if (_influenceTier >= Influence.PreservesTier)
-				lines.Add("Pip: \"The strange corn keeps now — mash it with berries and it glows like bottled dusk. Eat it when you're dead on your feet.\"");
-			lines.Add("Pip: \"Water the strange corn twice and talk to it once. Or is it the other way round? I forget.\"");
+				lines.Add("D.Va: \"Strange corn preserves now — mash it with berries and it glows like dusk. Eat it when your bar's fully empty.\"");
+			lines.Add("D.Va: \"Water the strange corn twice and talk to it once. Or is it the other way round? Whatever — it works.\"");
 			// feat/villagers: quest line second, right after the
 			// opener — the ask while open, the memory once done.
 			lines.Insert(1, _dvaQuest == 2
-				? "Pip: \"Those berries made fine cuttings, thanks. The grove remembers kindness, and so do I.\""
-				: "Pip: \"I'm short on berries for my cuttings — bring me 2 and I'll trade you strange corn I saved.\"");
+				? "D.Va: \"Those berries made great cuttings, thanks. The grove remembers kindness — and so do I. GG.\""
+				: "D.Va: \"I'm low on berries for my cuttings — bring me 2 and the strange corn I saved is yours.\"");
+			return lines;
+		}
+		if (npc.Name == "Mercy")
+		{
+			var opener = _influenceTier >= Influence.PreservesTier
+				? "Mercy: \"The whole farm is humming and the night air feels charged. I'll keep my kit ready — and you keep an eye on your energy, yes?\""
+				: _influenceTier >= Influence.GateTier
+					? "Mercy: \"The farm hums now — I can feel it when I walk the rows. It isn't a sickness... but do rest. Even heroes need to recover.\""
+					: "Mercy: \"Hold still — you look run ragged already. I'm Mercy, the village healer. Eat something and rest before you collapse, hm?\"";
+			var lines = new List<string>
+			{
+				opener,
+				"Mercy: \"Three good meals a day and an early night — that's the best medicine. Though I'll patch you up if you forget.\"",
+				"Mercy: \"Tracer never slows down and D.Va never sits still. When either of them sends you to me, I'll know why.\"",
+				"Mercy: \"Sombra's remedies work. Just ask what's in them before you drink — I'm a healer, not a detective.\""
+			};
+			return lines;
+		}
+		if (npc.Name == "Widowmaker")
+		{
+			var opener = _influenceTier >= Influence.PreservesTier
+				? "Widowmaker: \"The dusk lingers purple over the fields now. I could cut a cloak that colour. The land is waiting — I know patience.\""
+				: _influenceTier >= Influence.GateTier
+					? "Widowmaker: \"The farm's influence has changed the light here. Tolerable. Even... interesting. Keep growing.\""
+					: "Widowmaker: \"A new farmer. How rustic. I'm Widowmaker — the village's seamstress, for what it's worth.\"";
+			var lines = new List<string>
+			{
+				opener,
+				"Widowmaker: \"Tracer runs everywhere. Mercy worries over everyone. I watch. One of those is a proper use of time.\"",
+				"Widowmaker: \"Bring me a strange-corn husk someday. The sheen would make a lovely lining — nothing more.\"",
+				"Widowmaker: \"Sombra sells her little bottles and calls it medicine. I sell patience, cut to fit. Mine lasts longer.\""
+			};
 			return lines;
 		}
 		return new List<string> { $"{npc.Name}: \"...\"" };
