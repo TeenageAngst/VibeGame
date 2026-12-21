@@ -65,5 +65,9 @@
   <h2>Crop fit bump — stage-1 readability, before/after</h2>
   <img class="sheet" src="_generated/clean/_mockup-crop-scale.png" alt="crop scale before/after">
   <div class="cap">Owner 2026-12-19: stage 1 read faint at 0.75 zoom; accepted "slightly larger than Kenney". fit_sprite.py: grown-stage target 210 → 240px (~14%, still under the player's ~250px so nothing towers) + a 42px readability floor on a faint stage-1 sprout (guarded so it can never exceed stage 2). All 7 crops re-fitted (corn, strange-corn, wheat, pumpkin, tomato, potato, sunflower) — pure re-fit of the existing keyed sprites, no new rolls. Per crop: stage1 before|after, then stage4 before|after.</div>
+
+  <h2>Villager recast — fitted sprite sets (WIRED)</h2>
+  <img class="sheet tall" src="_generated/clean/_preview-villagers.png" alt="fitted villager idle + walk sprite sets">
+  <div class="cap">_generated/clean/villager-&lt;slug&gt;-{idle,walk}.png — rows = tracer, dva, sombra, mercy, widowmaker (in that order); cols = idle, walk-1..4. Each frame is 256×512 RGBA, subject 230 px tall, feet bottom edge at y=480, facing right (the game flips with FlipH for leftward travel); idle is one frame (256×512), walk is a 4-frame horizontal strip (1024×512, Hframes=4). Keyed with cleanup.key_out_tolerant (per-roll backdrop probe + edge-connected tolerance), cropped to the largest component, fitted down-only, and edge-despilled by art/_scripts/fit_villager.py from the Task 1 raw sets (anchored on the approved fantasy rolls). All 5 animated, no fallback rows: every slug has an idle + walk strip and the script's self-checks pass (bbox top y250..479, bottom 480, fringe &lt; 1%).</div>
 </body>
 </html>
