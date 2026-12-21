@@ -3,12 +3,21 @@
 
 Contract (Main.Npcs.cs AddNpc / HandleNpcs): every frame is 256x512 RGBA,
 the character's own subject bbox is 230 px tall, feet bottom edge on the
-y=480 line and horizontally centred, art facing RIGHT (the game flips it
-with FlipH for leftward travel). Idle = one frame
-(`villager-<slug>-idle.png`); walk = a 4-frame horizontal strip 1024x512
-(`villager-<slug>-walk.png`) sliced in game with Hframes=4. Each frame is
-scaled so its OWN subject height is 230 px, so idle -> walk -> idle cannot
-pop in size.
+y=480 line, art facing RIGHT (the game flips it with FlipH for leftward
+travel). Idle = one frame (`villager-<slug>-idle.png`); walk = a 4-frame
+horizontal strip 1024x512 (`villager-<slug>-walk.png`) sliced in game with
+Hframes=4. Each frame is scaled so its OWN subject height is 230 px, so
+idle -> walk -> idle cannot pop in size.
+
+Body-axis alignment: centreing each frame on its OWN silhouette bbox makes
+the torso swim sideways as poses change (walk frames' head-band centroid
+spread 2-9 px, idle offset from walk by up to 19 px at the hips) -- at the
+8 fps walk clock the wandering NPCs visibly wiggle on every idle<->walk
+transition. So after fitting, every frame of a slug (idle + walk-1..4) is
+shifted horizontally so its head-band centroid (top 5-25% of the subject
+height) lands on one per-slug reference: the mean head centroid of the four
+walk frames. Limb swing below the head stays (that IS a walk cycle); the
+body axis stops translating.
 
 Source of the keyer: cleanup.key_out_tolerant. The ComfyUI rolls land on a
 nominally #00FF00 backdrop whose brightness drifts per roll, so each frame
@@ -92,6 +101,44 @@ def alpha_bbox(a, thresh=10):
     if xs.size == 0:
         return None
     return int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
+
+
+def head_axis_x(frame):
+    """Centroid x of the head band of a fitted frame (body-axis anchor).
+
+    The head band (5-25% of the subject height, alpha > 128) is the most
+    pose-stable horizontal feature of a walk cycle: arms and legs swing
+    below it, the head stays over the torso. Used to align every frame of
+    a slug on one reference x so the body does not translate between
+    frames (see module docstring).
+    """
+    a = frame[:, :, 3]
+    ys, xs = np.where(a > 128)
+    y0, y1 = ys.min(), ys.max()
+    h = y1 - y0 + 1
+    m = (ys >= y0 + 0.05 * h) & (ys <= y0 + 0.25 * h)
+    sel = xs[m]
+    if sel.size == 0:  # degenerate subject: fall back to the whole bbox
+        x0, _, x1, _ = alpha_bbox(a)
+        return (x0 + x1) / 2.0
+    return float(sel.mean())
+
+
+def shift_frame(frame, dx):
+    """Translate a fitted frame horizontally by `dx` px (no wrap).
+
+    Only whole-pixel shifts of the opaque subject are needed; the cell has
+    far more margin than any alignment delta, and check_frame still asserts
+    the result is not clipped.
+    """
+    if dx == 0:
+        return frame
+    x0, y0, x1, y1 = alpha_bbox(frame[:, :, 3])
+    if x0 + dx < 0 or x1 + dx > FRAME_W - 1:
+        raise AssertionError(f"shift by {dx} would clip subject x{x0}..{x1}")
+    out = np.zeros_like(frame)
+    out[:, x0 + dx:x1 + dx + 1, :] = frame[:, x0:x1 + 1, :]
+    return out
 
 
 def edge_mask(frame):
@@ -196,7 +243,19 @@ def fit_slug(slug):
         frames.append(arr)
     if slug in FALLBACK_SLUGS:
         return frames[0], None
-    return frames[0], frames[1:]
+    idle, walk = frames[0], frames[1:]
+    # Body-axis alignment: one reference x per slug (mean head-band
+    # centroid of the walk frames); every frame is shifted so its head
+    # centroid lands on it. Kills the per-frame bbox-centreing swim and the
+    # idle<->walk snap (see module docstring).
+    ref = float(np.mean([head_axis_x(w) for w in walk]))
+    deltas = [round(ref - head_axis_x(idle))] + \
+             [round(ref - head_axis_x(w)) for w in walk]
+    idle = shift_frame(idle, deltas[0])
+    walk = [shift_frame(w, d) for w, d in zip(walk, deltas[1:])]
+    print(f"{slug}: body-axis ref x={ref:.1f} shifts idle/walk1-4 "
+          f"{deltas[0]:+d}/{', '.join(f'{d:+d}' for d in deltas[1:])}")
+    return idle, walk
 
 
 def write_slug(slug, idle, walk):
