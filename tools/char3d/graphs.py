@@ -88,7 +88,11 @@ def build_trellis2_multiview(views: dict, seed: int,
         }
         graph[save_id] = {
             "class_type": "SaveImageAdvanced",
-            "inputs": {"filename_prefix": f"{key}_view", "images": [load_id, 0]},
+            "inputs": {
+                "filename_prefix": f"{key}_view", "images": [load_id, 0],
+                "format": "png", "format.bit_depth": "8-bit",
+                "format.input_color_space": "sRGB", "format.channels": "auto",
+            },
             "_meta": {"title": f"{key}_view"},
         }
         graph["324"]["inputs"][key] = [save_id, 0]
