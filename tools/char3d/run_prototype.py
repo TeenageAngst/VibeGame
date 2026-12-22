@@ -5,9 +5,11 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from tools.char3d import state, stages
-
 REPO = Path(__file__).resolve().parents[2]
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+
+from tools.char3d import state, stages  # noqa: E402
 BLENDER_EXE = Path(r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe")
 ANCHOR = REPO / "art/characters/sheets/comfy-tracer-fantasy-238184040549.png"
 REQUIRED_NODES = ("Pixal3DMultiViewConditioning", "Save3DAdvanced", "ImageCropToMask",
