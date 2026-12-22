@@ -191,7 +191,7 @@ def _export_canonical(arm, walk, idle):
     mesh_report = json.loads(MESH_REPORT.read_text(encoding="utf-8"))
     part_report = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
     parts_manifest = {}
-    for part in contract.TRACER_PARTS:
+    for part in mesh_report["parts"]:
         mr = mesh_report["parts"][part]
         pr = part_report.get(part, {})
         parts_manifest[part] = {

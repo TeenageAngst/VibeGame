@@ -92,7 +92,11 @@ def _compose(*args) -> None:
 
 def _load_inputs():
     report = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+    parts_data = json.loads(PARTS_JSON.read_text(encoding="utf-8"))
+    exclude = set(parts_data.get("exclude", []))
     for part in contract.TRACER_PARTS:
+        if part in exclude:
+            continue
         entry = report.get(part)
         if not entry or not entry.get("ok") or entry.get("seed") is None:
             raise RuntimeError(f"part {part} did not pass QA; refusing to assemble")
@@ -100,7 +104,6 @@ def _load_inputs():
         if not glb.exists():
             raise FileNotFoundError(f"missing GLB for {part}: {glb}")
     views = json.loads(VIEWS_JSON.read_text(encoding="utf-8"))
-    parts_data = json.loads(PARTS_JSON.read_text(encoding="utf-8"))
     targets = parts_data.get("targets")
     if not targets:
         raise RuntimeError("parts.json has no 'targets' - run the 2-parts stage first")
@@ -384,14 +387,21 @@ def _render_set(mesh_report: dict, views: dict, rig, cam, el: float):
     _compose("strip", *sum((["--image", p] for p in orbit_paths), []), "--out", ORBIT_STRIP)
 
 
+def _active_parts(parts_data: dict):
+    """TRACER_PARTS minus the parts.json 'exclude' list (e.g. boots folded into body)."""
+    exclude = set(parts_data.get("exclude", []))
+    return tuple(p for p in contract.TRACER_PARTS if p not in exclude)
+
+
 def main():
     report, views, parts_data, targets = _load_inputs()
     adjust = parts_data.get("adjust", {}) or {}
+    active = _active_parts(parts_data)
     ASSEMBLY_DIR.mkdir(parents=True, exist_ok=True)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    for part in contract.TRACER_PARTS:
+    for part in active:
         _import_and_place(part, report[part], views, targets, adjust, scene)
 
     try:
@@ -400,7 +410,7 @@ def main():
         print(f"[assemble] pack_all warning: {exc}", flush=True)
 
     mesh_report = {"height_m": HEIGHT_M, "parts": {}}
-    for part in contract.TRACER_PARTS:
+    for part in active:
         obj = bpy.data.objects.get(f"tracer_{part}")
         if obj is None:
             raise RuntimeError(f"assembled mesh missing: tracer_{part}")
@@ -412,7 +422,7 @@ def main():
             "seed": int(report[part]["seed"]),
         }
     # merge placement details captured during import
-    for part in contract.TRACER_PARTS:
+    for part in active:
         # recompute placement record for report (already baked; recompute for the file)
         mesh_report["parts"][part]["ious"] = report[part].get("ious", {})
     _save_blend()
@@ -436,7 +446,7 @@ def _write_mesh_report(mesh_report, report, views, parts_data):
     targets = parts_data["targets"]
     adjust = parts_data.get("adjust", {}) or {}
     out = {"height_m": HEIGHT_M, "parts": {}}
-    for part in contract.TRACER_PARTS:
+    for part in _active_parts(parts_data):
         front_box = tuple(targets[part]["front_box_px"])
         right_box = tuple(targets[part]["right_box_px"])
         tx0, tx1, tz0, tz1 = register.canvas_to_world_front(
@@ -461,7 +471,7 @@ def _write_mesh_report(mesh_report, report, views, parts_data):
 
 def _write_review(mesh_report, report):
     lines = ["part         seed  tris   minIoU meanIoU  scale   t=(x,y,z)"]
-    for part in contract.TRACER_PARTS:
+    for part in mesh_report["parts"]:
         info = mesh_report["parts"][part]
         ious = info.get("ious") or {}
         vals = [float(ious.get(v, 0.0)) for v in ("front", "right", "back", "left")]

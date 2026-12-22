@@ -392,7 +392,8 @@ def main():
     for part in contract.TRACER_PARTS:
         obj = bpy.data.objects.get(f"tracer_{part}")
         if obj is None:
-            raise RuntimeError(f"missing assembled mesh tracer_{part}")
+            print(f"[rig] skipping missing part mesh: tracer_{part}", flush=True)
+            continue
         weights = _weights_for_part(obj, part, bones, HEIGHT_M)
         _apply_weights(obj, weights)
         _check_weights(obj, bones, bone_names)
