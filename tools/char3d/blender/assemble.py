@@ -163,7 +163,9 @@ def _mirror_pair(obj) -> None:
     """Place a single-boot mesh as a mirrored left/right pair at +-BOOT_HIP_DX."""
     bmin, bmax = _bbox(obj)
     c = (bmin[0] + bmax[0]) / 2.0
-    obj.location.x += BOOT_HIP_DX - c
+    # the isolated boot's toe splays toward -X, so the UNmirrored copy goes on the
+    # -X leg and the mirrored copy (toe +X) on the +X leg - otherwise pigeon-toed
+    obj.location.x += -BOOT_HIP_DX - c
     dup = obj.copy()
     dup.data = obj.data.copy()
     bpy.context.scene.collection.objects.link(dup)
@@ -175,7 +177,7 @@ def _mirror_pair(obj) -> None:
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     bmin2, bmax2 = _bbox(dup)
     c2 = (bmin2[0] + bmax2[0]) / 2.0
-    dup.location.x += -BOOT_HIP_DX - c2
+    dup.location.x += BOOT_HIP_DX - c2
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     dup.select_set(True)
