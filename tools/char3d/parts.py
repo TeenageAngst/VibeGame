@@ -25,9 +25,11 @@ GREEN = (0, 255, 0)
 # Per-part noun phrases (also the {PART} substitution).
 ISOLATION_PROMPTS = {
     "head": "head (face, short spiky hair and goggles)",
-    "body": ("under-tunic body: torso, arms, hands, leggings and boots (boots are part of "
-             "this piece), in a neutral T-pose with the arms extended horizontally to the "
-             "sides at shoulder height, palms down"),
+    "body": ("under-tunic body wearing the OPEN hooded cloak: the cape panels hang at the sides and "
+             "back leaving the tunic front, belt and pouches visible, the hood folded flat at the "
+             "upper back, collar at the nape; torso, arms, hands, leggings and boots (boots are part "
+             "of this piece), in a neutral T-pose with the arms extended horizontally to the sides at "
+             "shoulder height, palms down"),
     "cloak": ("hooded cloak (long brown hooded cape hanging from the shoulders down to the calves; "
               "the hood is folded FLAT against the upper back between the shoulder blades, not raised "
               "at the neck; the collar sits snug at the nape; the cape hangs straight down behind)"),
