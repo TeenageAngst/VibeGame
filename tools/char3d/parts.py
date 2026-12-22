@@ -27,7 +27,7 @@ ISOLATION_PROMPTS = {
     "head": "head (face, short spiky hair and goggles)",
     "body": "under-tunic body: torso, arms, hands and leggings",
     "cloak": "hooded cloak (a long brown hooded cape hanging from the shoulders down to the calves)",
-    "boots": "pair of boots",
+    "boots": "pair of boots (both boots side by side, a symmetric pair as worn on both feet - not a single boot)",
     "gear": "belt with pouches and the two forearm bracers",
 }
 
