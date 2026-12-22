@@ -373,7 +373,8 @@ def main():
     if arm is None:
         raise RuntimeError("TracerRig not found in tracer_rigged.blend")
     _cleanup_review_objects()
-    for part in contract.TRACER_PARTS:
+    mesh_report = json.loads(MESH_REPORT.read_text(encoding="utf-8"))
+    for part in mesh_report["parts"]:
         obj = bpy.data.objects.get(f"tracer_{part}")
         if obj is None:
             raise RuntimeError(f"missing tracer_{part} mesh")
