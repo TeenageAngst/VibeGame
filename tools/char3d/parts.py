@@ -11,9 +11,9 @@ REPO = Path(__file__).resolve().parents[2]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from tools.char3d import graphs, review, turnaround  # noqa: E402
+from tools.char3d import contract, graphs, review, turnaround  # noqa: E402
 
-TRACER_PARTS = ("head", "body", "cloak", "boots", "gear")
+TRACER_PARTS = contract.TRACER_PARTS
 VIEWS = ("front", "right", "back", "left")
 RAW_ROOT = REPO / "art/characters/raw/tracer3d"
 TURN_DIR = RAW_ROOT / "turnaround"

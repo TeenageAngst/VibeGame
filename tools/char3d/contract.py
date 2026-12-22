@@ -1,5 +1,9 @@
 """Sprite sheet contract shared with scripts/Grab3dCharacter.cs."""
 
+# Tracer parts kit (canonical order). Lives here because Blender-stage scripts
+# need it and must not import PIL-dependent modules (Blender's python has no Pillow).
+TRACER_PARTS = ("head", "body", "cloak", "boots", "gear")
+
 CELL = 256
 SUBJECT_H = 230
 FEET_Y = 240

@@ -45,10 +45,16 @@ def _blender_runner(rel_path: str):
         if not script.exists():
             raise NotImplementedError(f"missing Blender stage script: {script}")
         cmd = [str(BLENDER_EXE), "--background", "--python", str(script)]
-        proc = subprocess.run(cmd, cwd=str(REPO))
-        if proc.returncode != 0:
+        # Blender exits 0 even when the --python script raises, so a clean exit
+        # code alone proves nothing: treat any traceback in the output as failure.
+        proc = subprocess.run(cmd, cwd=str(REPO), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+        out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        if proc.returncode != 0 or "Traceback (most recent call last)" in out:
+            tail = out[-3000:]
+            print(tail)
             raise RuntimeError(
-                f"{script.name} failed (exit {proc.returncode}); see the Blender output above")
+                f"{script.name} failed (exit {proc.returncode}); see output above")
         return "awaiting-owner"
 
     return _run
