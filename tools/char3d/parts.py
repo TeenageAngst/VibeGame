@@ -25,7 +25,9 @@ GREEN = (0, 255, 0)
 # Per-part noun phrases (also the {PART} substitution).
 ISOLATION_PROMPTS = {
     "head": "head (face, short spiky hair and goggles)",
-    "body": "under-tunic body: torso, arms, hands, leggings and boots (boots are part of this piece)",
+    "body": ("under-tunic body: torso, arms, hands, leggings and boots (boots are part of "
+             "this piece), in a neutral T-pose with the arms extended horizontally to the "
+             "sides at shoulder height, palms down"),
     "cloak": "hooded cloak (a long brown hooded cape hanging from the shoulders down to the calves)",
     "boots": "pair of boots (both boots side by side, a symmetric pair as worn on both feet - not a single boot)",
     "gear": "belt with pouches and the two forearm bracers",
@@ -156,7 +158,11 @@ def build_targets(parts_dir, boxes: dict, canvas: int = 2048, parts_json=None) -
 
 
 def isolate_view(part: str, view: str, boxes: dict, force: bool = False) -> Path:
-    """Run the H3 part isolation for one part/view and key it onto a 1024 canvas."""
+    """Run the H3 part isolation for one part/view and key it onto a 1024 canvas.
+
+    The aligned T-pose front view is passed as the second conditioning reference so
+    H3 keeps the neutral T-pose instead of re-posing the piece.
+    """
     dst = PARTS_DIR / part / f"{view}.png"
     raw = PARTS_DIR / part / f"raw_{view}.png"
     if dst.exists() and not force:
@@ -165,7 +171,9 @@ def isolate_view(part: str, view: str, boxes: dict, force: bool = False) -> Path
     crop = TURN_DIR / f"partcrop_{part}_{view}.png"
     crop_part(TURN_DIR / f"{view}.png", boxes[part][view], crop)
     print(f"[parts] H3 isolate {part}/{view} ...", flush=True)
-    seed = graphs.run_h3_edit(crop, isolation_prompt(part, view), raw, megapixels=4)
+    ref = TURN_DIR / "front.png"
+    seed = graphs.run_h3_edit(crop, isolation_prompt(part, view), raw, megapixels=4,
+                              source2=ref if ref.exists() else None)
     rgb = np.asarray(Image.open(raw).convert("RGB"))
     rgba = turnaround._key_rgba(rgb)
     cut = turnaround._crop_to_silhouette(rgba)

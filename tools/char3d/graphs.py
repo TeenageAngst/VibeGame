@@ -23,8 +23,13 @@ _SAVED_RE = re.compile(r"Saved:\s*(.+?\.png)\b")
 _SEED_RE = re.compile(r"edited_(\d+)\.png$")
 
 
-def run_h3_edit(source, prompt: str, dest, megapixels: int = 4) -> int:
-    """Run the local H3 edit wrapper; move the result to dest; return the H3 seed."""
+def run_h3_edit(source, prompt: str, dest, megapixels: int = 4,
+                source2=None) -> int:
+    """Run the local H3 edit wrapper; move the result to dest; return the H3 seed.
+
+    `source2` is an optional second reference image (wired to conditioning
+    image_2); pass the T-pose anchor/front view to keep poses stable.
+    """
     source = Path(source).resolve()
     dest = Path(dest)
     if not source.exists():
@@ -37,6 +42,11 @@ def run_h3_edit(source, prompt: str, dest, megapixels: int = 4) -> int:
         "-Megapixels", str(int(megapixels)),
         "-Server", comfy.SERVER,
     ]
+    if source2 is not None:
+        source2 = Path(source2).resolve()
+        if not source2.exists():
+            raise FileNotFoundError(f"H3 source2 not found: {source2}")
+        cmd += ["-Source2", str(source2)]
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=3600)
     out = (proc.stdout or "") + "\n" + (proc.stderr or "")
