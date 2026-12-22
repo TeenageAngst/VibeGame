@@ -29,6 +29,9 @@ REQUIRED_VIEWS = ("front", "right", "back", "left")
 MIN_IOU = 0.50
 MEAN_IOU = 0.65
 MAX_TRIS = 150_000
+# In-graph decimation must land UNDER the QA tris cap (the plan's 180k builder
+# default guaranteed a tris failure on every part); 120k matches assemble.py.
+DECIMATE_FACES = 120_000
 NEG_AXIS_FRAC = 0.01
 MIRROR_MARGIN = 0.10
 
@@ -202,7 +205,8 @@ def roll_part(part: str, seeds=ATTEMPT_SEEDS, force: bool = False,
                 up_path = upload_dir / f"{part}_{view}_flat.png"
                 flat_view(src, up_path)
                 uploaded[view] = comfy.upload_image(up_path)
-            graph = graphs.build_trellis2_multiview(uploaded, seed)
+            graph = graphs.build_trellis2_multiview(uploaded, seed,
+                                                    decimate_faces=DECIMATE_FACES)
             graph["372"]["inputs"]["filename_prefix"] = f"3d/{part}_s{seed}"
             GRAPHS_DIR.mkdir(parents=True, exist_ok=True)
             graph_path = GRAPHS_DIR / f"{part}-s{seed}.json"
