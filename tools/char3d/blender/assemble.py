@@ -46,6 +46,9 @@ COMPOSE_SCRIPT = REPO / "tools/char3d/compose.py"
 HEIGHT_M = 1.75
 MAX_TRIS = 150_000
 DECIMATE_TARGET = 120_000
+# H3 keeps rendering a single boot no matter how the isolation prompt is worded, so the
+# assembler places it as a mirrored pair at the turnaround's boot-centre offset.
+BOOT_HIP_DX = 0.093
 CANVAS_PX = 2048
 TPOSE_RES = 2048
 ORBIT_RES = 512
@@ -156,6 +159,31 @@ def _maybe_decimate(obj, part: str) -> None:
     print(f"[assemble] {part}: decimated {tris} -> {_tri_count(obj)} tris", flush=True)
 
 
+def _mirror_pair(obj) -> None:
+    """Place a single-boot mesh as a mirrored left/right pair at +-BOOT_HIP_DX."""
+    bmin, bmax = _bbox(obj)
+    c = (bmin[0] + bmax[0]) / 2.0
+    obj.location.x += BOOT_HIP_DX - c
+    dup = obj.copy()
+    dup.data = obj.data.copy()
+    bpy.context.scene.collection.objects.link(dup)
+    dup.matrix_world = Matrix.Scale(-1.0, 4) @ dup.matrix_world
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = dup
+    dup.select_set(True)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    dup.data.flip_normals()
+    bmin2, bmax2 = _bbox(dup)
+    c2 = (bmin2[0] + bmax2[0]) / 2.0
+    dup.location.x += -BOOT_HIP_DX - c2
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    dup.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.join()
+    print("[assemble] boots: mirrored pair placed", flush=True)
+
+
 def _import_and_place(part: str, entry: dict, views: dict, targets: dict,
                       adjust: dict, scene) -> dict:
     front_sil = tuple(views["views"]["front"]["bbox"])
@@ -180,6 +208,8 @@ def _import_and_place(part: str, entry: dict, views: dict, targets: dict,
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if part == "boots":
+        _mirror_pair(obj)
     _maybe_decimate(obj, part)
     bmin2, bmax2 = _bbox(obj)
     tris = _tri_count(obj)
@@ -379,9 +409,9 @@ def main():
         # recompute placement record for report (already baked; recompute for the file)
         mesh_report["parts"][part]["ious"] = report[part].get("ious", {})
     _save_blend()
-    _write_mesh_report(mesh_report, report, views, parts_data)
+    full_report = _write_mesh_report(mesh_report, report, views, parts_data)
     _render_all(mesh_report, views)
-    _write_review(mesh_report, report)
+    _write_review(full_report, report)
     print(f"[assemble] saved {BLEND_PATH}")
     print(f"[assemble] review: {REVIEW_DIR / 'index.html'}")
 
@@ -419,6 +449,7 @@ def _write_mesh_report(mesh_report, report, views, parts_data):
             "ious": info.get("ious", {}),
         }
     MESH_REPORT_PATH.write_text(json.dumps(out, indent=2), encoding="utf-8")
+    return out
 
 
 def _write_review(mesh_report, report):
