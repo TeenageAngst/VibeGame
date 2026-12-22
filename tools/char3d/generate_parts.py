@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -75,6 +74,17 @@ def file_sha256(path) -> str:
 def input_hashes(part: str, parts_dir=None) -> dict:
     parts_dir = Path(parts_dir or PARTS_DIR)
     return {view: file_sha256(parts_dir / part / f"{view}.png") for view in REQUIRED_VIEWS}
+
+
+def flat_view(src, dest) -> Path:
+    """Composite a keyed RGBA view onto flat black (template ImageCropToMask bg) -> RGB."""
+    src, dest = Path(src), Path(dest)
+    im = Image.open(src).convert("RGBA")
+    bg = Image.new("RGBA", im.size, (0, 0, 0, 255))
+    bg.alpha_composite(im)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    bg.convert("RGB").save(dest)
+    return dest
 
 
 def normalize_for_iou(img: Image.Image, size: int = 512) -> Image.Image:
@@ -189,8 +199,8 @@ def roll_part(part: str, seeds=ATTEMPT_SEEDS, force: bool = False,
             uploaded = {}
             for view in REQUIRED_VIEWS:
                 src = PARTS_DIR / part / f"{view}.png"
-                up_path = upload_dir / f"{part}_{view}.png"
-                shutil.copyfile(src, up_path)
+                up_path = upload_dir / f"{part}_{view}_flat.png"
+                flat_view(src, up_path)
                 uploaded[view] = comfy.upload_image(up_path)
             graph = graphs.build_trellis2_multiview(uploaded, seed)
             graph["372"]["inputs"]["filename_prefix"] = f"3d/{part}_s{seed}"

@@ -58,13 +58,18 @@ def run_h3_edit(source, prompt: str, dest, megapixels: int = 4) -> int:
 def build_trellis2_multiview(views: dict, seed: int,
                              template=TRELLIS_TEMPLATE,
                              decimate_faces: int = 180_000) -> dict:
-    """API-format Trellis2 multi-view graph from four keyed RGBA view images.
+    """API-format Trellis2 multi-view graph from four flat-background view images.
 
     `views` must have exactly the keys front/left/back/right, each an already
-    uploaded ComfyUI image name. Improvements over the template: no hardcoded
-    Mercy crop chain, no BiRefNet pass (the views carry their own alpha key:
-    LoadImage MASK -> InvertMask -> ImageCropToMask), one seed for both samplers,
-    and in-graph decimation to `decimate_faces`.
+    uploaded ComfyUI image name. The views must arrive pre-flattened (subject
+    composited on a flat background, character centred with margin) - the caller
+    composites the keyed RGBA onto black, matching the template's
+    ImageCropToMask background "#000000". In-graph masking is impossible with
+    core nodes here: LoadImage's MASK output is always fully white, and the
+    template only produced a mask via the BiRefNet RemoveBackground chain (which
+    this builder drops). Improvements over the template: no hardcoded Mercy crop
+    chain, no BiRefNet pass, one seed for both samplers, and in-graph decimation
+    to `decimate_faces`.
     """
     if set(views.keys()) != set(VIEW_KEYS):
         raise ValueError(f"views must have exactly keys {VIEW_KEYS}, got {sorted(views.keys())}")
@@ -74,30 +79,16 @@ def build_trellis2_multiview(views: dict, seed: int,
 
     next_id = 401
     for key in VIEW_KEYS:
-        load_id, inv_id, crop_id, save_id = (str(next_id + i) for i in range(4))
+        load_id, save_id = str(next_id), str(next_id + 1)
         next_id += 4
         graph[load_id] = {
             "class_type": "LoadImage",
             "inputs": {"image": views[key]},
             "_meta": {"title": f"{key} source"},
         }
-        graph[inv_id] = {
-            "class_type": "InvertMask",
-            "inputs": {"mask": [load_id, 0]},
-            "_meta": {"title": f"{key} alpha -> foreground mask"},
-        }
-        graph[crop_id] = {
-            "class_type": "ImageCropToMask",
-            "inputs": {
-                "width": 1024, "height": 1024, "pad_factor": 1.1,
-                "grow_mask": 0, "background": "#000000",
-                "images": [load_id, 0], "masks": [inv_id, 0],
-            },
-            "_meta": {"title": f"{key} crop"},
-        }
         graph[save_id] = {
             "class_type": "SaveImageAdvanced",
-            "inputs": {"filename_prefix": f"{key}_view", "images": [crop_id, 0]},
+            "inputs": {"filename_prefix": f"{key}_view", "images": [load_id, 0]},
             "_meta": {"title": f"{key}_view"},
         }
         graph["324"]["inputs"][key] = [save_id, 0]

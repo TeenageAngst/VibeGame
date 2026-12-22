@@ -48,12 +48,14 @@ def test_multiview_graph_wires_four_views_and_seeds():
 def test_multiview_graph_workflow_improvements():
     g = graphs.build_trellis2_multiview(VIEWS, seed=1)
     assert g["186"]["inputs"]["target_face_count"] == 180_000
-    # view chains use the keyed alpha mask (InvertMask), not BiRefNet
+    # view chains feed LoadImage straight into the conditioning (views arrive
+    # pre-flattened); no in-graph masking and no BiRefNet anywhere
     chain = _chain(g, g["324"]["inputs"]["front"])
     classes = [n["class_type"] for n in chain]
-    assert "InvertMask" in classes and "RemoveBackground" not in classes
-    # no BiRefNet background-removal node left anywhere in the submitted graph
+    assert "InvertMask" not in classes and "ImageCropToMask" not in classes
+    assert "RemoveBackground" not in classes
     assert "RemoveBackground" not in [n["class_type"] for n in g.values()]
+    assert "InvertMask" not in [n["class_type"] for n in g.values()]
 
 
 def test_multiview_graph_requires_all_four_views():

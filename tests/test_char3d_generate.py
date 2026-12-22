@@ -31,3 +31,17 @@ def test_flipped_beats_unflipped_flags_mirrored():
     ok, reasons = gp.evaluate_part(ious, 40_000, (0, 0, 0), (0.3, 0.2, 0.5))
     assert not ok and "mirrored:front" in reasons
     assert not any("right" in r for r in reasons)
+
+
+def test_flat_view_composites_rgba_onto_black(tmp_path):
+    from PIL import Image
+    src = tmp_path / "view.png"
+    im = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    im.putpixel((4, 4), (200, 100, 50, 255))
+    im.save(src)
+    dest = tmp_path / "out" / "flat.png"
+    gp.flat_view(src, dest)
+    out = Image.open(dest)
+    assert out.mode == "RGB" and out.size == (8, 8)
+    assert out.getpixel((0, 0)) == (0, 0, 0)
+    assert out.getpixel((4, 4)) == (200, 100, 50)
