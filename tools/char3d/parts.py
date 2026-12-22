@@ -28,7 +28,9 @@ ISOLATION_PROMPTS = {
     "body": ("under-tunic body: torso, arms, hands, leggings and boots (boots are part of "
              "this piece), in a neutral T-pose with the arms extended horizontally to the "
              "sides at shoulder height, palms down"),
-    "cloak": "hooded cloak (a long brown hooded cape hanging from the shoulders down to the calves)",
+    "cloak": ("hooded cloak (long brown hooded cape hanging from the shoulders down to the calves; "
+              "the hood is folded FLAT against the upper back between the shoulder blades, not raised "
+              "at the neck; the collar sits snug at the nape; the cape hangs straight down behind)"),
     "boots": "pair of boots (both boots side by side, a symmetric pair as worn on both feet - not a single boot)",
     "gear": "belt with pouches and the two forearm bracers",
 }
