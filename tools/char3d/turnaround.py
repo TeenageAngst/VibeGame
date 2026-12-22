@@ -65,6 +65,26 @@ _SIDE_TEMPLATE = (
     "green margin on all sides."
 )
 
+# From the anchor the model draws the back cloak as a short shawl; this prompt pins the long
+# hooded cloak to mid-calf (matching the front) and asks for a zoomed-out framing.
+_BACK_TEMPLATE = (
+    "Using <Picture 1> as the exact character. ROTATE the character 180 degrees around the "
+    "vertical axis so the camera is directly behind her and we see her BACK. Back view: we see "
+    "the back of her short spiky brown hair, the goggles strap around the back of her head, and "
+    "the LONG brown hooded cloak covering her entire back, hanging from the shoulders all the "
+    "way down to her mid-calves in a long flowing cape exactly as long as the cape seen at the "
+    "sides in <Picture 1> - NOT a short shawl or capelet. The long cloak has the hood resting "
+    "between the shoulder blades, covering the back and the backs of the legs. Outstretched "
+    "T-pose arms horizontal to the sides with the brown leather bracers and hands visible on "
+    "both sides, legs straight, feet slightly apart, heels visible from behind. Same outfit, "
+    "colours and materials: long brown cloak, cream and orange tunic, belt, brown boots. Full "
+    "body head to toe, neutral straight-on T-pose, zoomed out so the whole figure including "
+    "BOTH fully visible hands fits inside the frame with at least 8% empty green margin on the "
+    "left, right, top and bottom edges - do NOT crop the hands or arms at the frame edges. "
+    "Isolated on a completely flat pure green chroma-key background #00FF00 filling the entire "
+    "frame, even neutral studio lighting, no ground, no cast shadow, no text, no border."
+)
+
 # Full H3 edit prompt per view. Screen-right = -Y (character front) for the `right` view; this
 # matches register.canvas_to_world_side (camera on the character's right side).
 RAW_PROMPTS = {
@@ -72,11 +92,26 @@ RAW_PROMPTS = {
     "right": _SIDE_TEMPLATE.format(
         SIDE="Camera on the character's right side, showing the character's right profile",
         DIR="right"),
-    "back": _PROMPT_TEMPLATE.format(VIEW=VIEW_PHRASES["back"]),
+    "back": _BACK_TEMPLATE,
     "left": _SIDE_TEMPLATE.format(
         SIDE="Camera on the character's left side, showing the character's left profile",
         DIR="left"),
 }
+
+# H3 keeps the source aspect and zooms a T-pose to fill the width, clipping the hands; the back
+# edit gets a horizontally padded (wider) source so the full arm span stays inside the frame.
+BACK_PAD_TOTAL = 636
+
+
+def _pad_green(src: Path, dest: Path, extra_total: int = BACK_PAD_TOTAL) -> Path:
+    from PIL import Image
+    im = Image.open(src).convert("RGB")
+    width = im.width + int(extra_total)
+    pad = Image.new("RGB", (width, im.height), (0, 255, 0))
+    pad.paste(im, ((width - im.width) // 2, 0))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    pad.save(dest)
+    return dest
 
 
 def _load_views_json(out_dir: Path) -> dict:
@@ -108,6 +143,8 @@ def generate_raw(raw_dir: Path = RAW_DIR, force: bool = False,
         src = raw_dir / "raw_front.png"
         if view == "front" or not src.exists():
             src = anchor
+        if view == "back" and src == raw_dir / "raw_front.png":
+            src = _pad_green(src, raw_dir / "_src_back_padded.png")
         print(f"[turnaround] H3 edit: {view} (source {Path(src).name}) ...", flush=True)
         seed = graphs.run_h3_edit(src, prompts[view], dest, megapixels=4)
         seeds[view] = seed
