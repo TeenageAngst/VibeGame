@@ -26,7 +26,7 @@ GREEN = (0, 255, 0)
 ISOLATION_PROMPTS = {
     "head": "head (face, short spiky hair and goggles)",
     "body": "under-tunic body: torso, arms, hands and leggings",
-    "cloak": "hooded shoulder cloak",
+    "cloak": "hooded cloak (a long brown hooded cape hanging from the shoulders down to the calves)",
     "boots": "pair of boots",
     "gear": "belt with pouches and the two forearm bracers",
 }
