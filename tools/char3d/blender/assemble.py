@@ -167,12 +167,12 @@ def _mirror_pair(obj) -> None:
     dup = obj.copy()
     dup.data = obj.data.copy()
     bpy.context.scene.collection.objects.link(dup)
-    dup.matrix_world = Matrix.Scale(-1.0, 4) @ dup.matrix_world
+    # X-only mirror (Matrix.Scale would flip Y and Z too)
+    dup.matrix_world = Matrix.Diagonal((-1.0, 1.0, 1.0, 1.0)) @ dup.matrix_world
     bpy.ops.object.select_all(action="DESELECT")
     bpy.context.view_layer.objects.active = dup
     dup.select_set(True)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    dup.data.flip_normals()
     bmin2, bmax2 = _bbox(dup)
     c2 = (bmin2[0] + bmax2[0]) / 2.0
     dup.location.x += -BOOT_HIP_DX - c2
@@ -181,6 +181,11 @@ def _mirror_pair(obj) -> None:
     dup.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.join()
+    # the negative scale inverted faces; recalculate consistently outward
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
     print("[assemble] boots: mirrored pair placed", flush=True)
 
 
