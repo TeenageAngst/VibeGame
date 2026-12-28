@@ -3,7 +3,7 @@ using Godot;
 
 namespace VibeGame;
 
-/// Bram's shop: buy corn / strange corn, sell everything.
+/// Sombra's apothecary: buy corn / strange corn, sell everything.
 /// Modal — while open it owns every key and blocks movement.
 public partial class Main : Node2D
 {
@@ -55,12 +55,12 @@ public partial class Main : Node2D
 		vbox.AddChild(_shopMessage);
 		_shopPanel.AddChild(vbox);
 		GetNode<CanvasLayer>("UI").AddChild(_shopPanel);
-		_shopTitle.Text = "Bram's Shop";
+		_shopTitle.Text = "Sombra's Apothecary";
 		_shopSubtitle.Text = "\"Coin for corn, corn for soil, and no questions asked about the strange stuff.\"";
 		_shopItems.Text = ShopItemsText();
 	}
 
-	// feat/villagers: the shop list carries Bram's quest — the ask
+	// feat/villagers: the shop list carries Sombra's quest — the ask
 	// while it is open, the memory once the first strange corn is
 	// sold. Rebuilt on every UI refresh so the line flips the moment
 	// the sale lands. Lines kept short: the panel is 660px wide and
@@ -68,10 +68,10 @@ public partial class Main : Node2D
 	private string ShopItemsText()
 	{
 		var text = $"1  Corn          10g\n2  Strange corn  30g\n\nS  Sell: corn {CornSellPrice()}g · strange corn 24g · wood 3g · berries 2g · stone 3g · ore 6g\n\n1 / 2 buy  ·  S sell  ·  Esc close";
-		if (_bramQuest == 1)
-			text += "\n\nBram wants: 1 strange corn (sell with S) — pays 10g extra.";
-		else if (_bramQuest == 2)
-			text += "\n\nBram remembers your first strange corn.";
+		if (_sombraQuest == 1)
+			text += "\n\nSombra wants: 1 strange corn (sell with S) — pays 10g extra.";
+		else if (_sombraQuest == 2)
+			text += "\n\nSombra remembers your first strange corn.";
 		return text;
 	}
 
@@ -79,17 +79,17 @@ public partial class Main : Node2D
 	{
 		_shopOpen = true;
 		_shopMessage.Text = "";
-		// feat/villagers: the first shop visit is Bram's quest
-		// offer — sell him the first strange corn of the season
+		// feat/villagers: the first shop visit is Sombra's quest
+		// offer — sell her the first strange corn of the season
 		// for +10g over the going rate.
-		if (_bramQuest == 0)
+		if (_sombraQuest == 0)
 		{
-			_bramQuest = 1;
-			_shopMessage.Text = "Bram: \"First strange corn of the season — sell me one and I'll pay 10g over the rate.\"";
-			GD.Print("[quest] Bram's quest offered: sell a strange corn for +10g.");
+			_sombraQuest = 1;
+			_shopMessage.Text = "Sombra: \"First strange corn of the season? Sell me one and I'll pay 10g over the rate — no questions.\"";
+			GD.Print("[quest] Sombra's quest offered: sell a strange corn for +10g.");
 		}
 		_shopPanel.Visible = true;
-		GD.Print("[shop] Bram's shop opened.");
+		GD.Print("[shop] Sombra's apothecary opened.");
 		UpdateShopUi();
 	}
 
@@ -132,14 +132,14 @@ public partial class Main : Node2D
 	// gives the gathered resources a gold value at all.
 	private void ShopSell()
 	{
-		if (!TrySellOne(includeGathered: true, out var what, out var price, out var bramBonus))
+		if (!TrySellOne(includeGathered: true, out var what, out var price, out var sombraBonus))
 		{
 			_shopMessage.Text = "Nothing to sell.";
 			GD.Print("[shop] Sell failed: nothing to sell.");
 			return;
 		}
-		_shopMessage.Text = what == "strange corn" && bramBonus
-			? $"Sold strange corn for {price}g — Bram's bonus for the first of the season."
+		_shopMessage.Text = what == "strange corn" && sombraBonus
+			? $"Sold strange corn for {price}g — Sombra's bonus for the first of the season."
 			: $"Sold {what} for {price}g.";
 		GD.Print($"[shop] Sold {what} for {price}g. Gold now {_gold}g.");
 		UpdateShopUi();

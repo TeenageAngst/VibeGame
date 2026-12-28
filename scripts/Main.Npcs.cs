@@ -3,19 +3,27 @@ using Godot;
 
 namespace VibeGame;
 
-/// Villagers: Mabel, Bram (trader) and Pip — wander, talk range,
-/// tier-conditional dialogue, and the dialogue panel. Talking to Bram
-/// opens the shop (Main.Shop.cs) instead of a dialogue.
+/// Villagers (recast feat/overwatch-villagers): Tracer (farmer), D.Va
+/// (farmhand), Sombra (apothecary, trader), Mercy (healer) and
+/// Widowmaker (seamstress) — wander, talk range, tier-conditional
+/// dialogue, and the dialogue panel. Talking to Sombra opens the shop
+/// (Main.Shop.cs) instead of a dialogue.
 public partial class Main : Node2D
 {
-	// A villager: cleaned placeholder sprite, slow wander in a small
-	// home patch of the village, a few dialogue lines, and (for Bram)
-	// a shop. NPCs never leave the village rect and never cross a plot.
+	// A villager: cleaned sprite set (one idle frame plus an optional
+	// 4-frame walk strip), slow wander in a small home patch of the
+	// village, a few dialogue lines, and (for Sombra) a shop. NPCs never
+	// leave the village rect and never cross a plot.
 	private class Npc
 	{
 		public Node2D Node = null!;
 		public string Name = "";
 		public string Role = "";
+		public Sprite2D Sprite = null!;
+		public Texture2D IdleTexture = null!;
+		public Texture2D? WalkTexture;
+		public double WalkClock;
+		public bool FacingLeft;
 		public Vector2 Home;
 		public Vector2 Target;
 		public double WanderTimer;
@@ -26,32 +34,46 @@ public partial class Main : Node2D
 		public int LineIndex;
 	}
 
-	// feat/villagers: the three cleaned villager sprites, each with a
-	// distinct home patch in the village west of the forest — Mabel by
-	// the north-west home (-28,3), Bram by the north-east home
-	// (-25,3), Pip by the south home (-28,8). Homes are 500+px apart
-	// (talk range is 150px, wander ±70px), so standing at one villager
-	// can no longer put a neighbour in talk range. Each HomeRect keeps
-	// the wander patch clear of the home footprint (a home covers two
-	// cells; the patch is three).
+	// Slugs in sheet/loop order: one idle frame per slug, plus a 4-frame
+	// walk strip for every slug that passed the art review. A fallback
+	// slug (Task 2 of the recast) has no walk file, so WalkTexture stays
+	// null and it keeps the static anchor fit (idle only, facing right).
+	private static readonly string[] VillagerSlugs = { "tracer", "dva", "sombra", "mercy", "widowmaker" };
+	private const double WalkAnimFps = 8.0;
+
+	// feat/overwatch-villagers: the five recast villagers, each with a
+	// distinct home patch in the village west of the forest — Tracer by
+	// (-29,3), D.Va by (-29,8), Sombra (apothecary, trader) by (-25,3),
+	// Mercy by (-25,6) and Widowmaker by (-26,8). Homes are at least
+	// 389px apart (worst case after ±70px wander ≈ 249px), so standing
+	// at one villager never puts a neighbour in talk range (150px). Each
+	// HomeRect stays inside VillageRect and clear of the three 2x2 home
+	// footprints (a home covers two cells; the patch is three).
 	private void BuildNpcs()
 	{
-		AddNpc("Mabel", "elder farmer", _texVillager1, -28, 3, false);
-		AddNpc("Bram", "shopkeeper", _texVillager2, -25, 3, true);
-		AddNpc("Pip", "gardener", _texVillager3, -28, 8, false);
+		AddNpc("Tracer", "farmer", "tracer", -29, 3, false);
+		AddNpc("D.Va", "farmhand", "dva", -29, 8, false);
+		AddNpc("Sombra", "apothecary", "sombra", -25, 3, true);
+		AddNpc("Mercy", "healer", "mercy", -25, 6, false);
+		AddNpc("Widowmaker", "seamstress", "widowmaker", -26, 8, false);
 	}
 
-	private void AddNpc(string name, string role, Texture2D texture,
+	// Lookup keys are the sprite slug (same key as _texVillagerIdle /
+	// _texVillagerWalk); the node name uses the slug too, because a '.'
+	// (D.Va) is illegal in a Godot node name.
+	private void AddNpc(string name, string role, string slug,
 		int homeGx, int homeGy, bool isTrader)
 	{
+		var idle = _texVillagerIdle[slug];
+		var walk = _texVillagerWalk.TryGetValue(slug, out var w) ? w : null;
 		var home = IsoGrid.GridToWorld(homeGx, homeGy);
-		var node = new Node2D { Name = $"Npc_{name}", Position = home };
+		var node = new Node2D { Name = $"Npc_{slug}", Position = home };
 		// Villager sprites are 256x512 with feet at y≈480; FootOffset
 		// lands those feet on the visible diamond center, the same line
 		// as crops, critters and the target ring.
 		var sprite = new Sprite2D
 		{
-			Texture = texture,
+			Texture = idle,
 			Centered = false,
 			Offset = IsoGrid.FootOffset()
 		};
@@ -79,6 +101,9 @@ public partial class Main : Node2D
 			Node = node,
 			Name = name,
 			Role = role,
+			Sprite = sprite,
+			IdleTexture = idle,
+			WalkTexture = walk,
 			Home = home,
 			Target = home,
 			HomeRect = new Rect2I(homeGx - 1, homeGy - 1, 3, 3),
@@ -134,6 +159,7 @@ public partial class Main : Node2D
 	{
 		foreach (var npc in _npcs)
 		{
+			var moving = false;
 			// Slow wander, same shape as the critters, but the target
 			// is clamped into the NPC's home patch (itself inside the
 			// village rect), so an NPC can never reach a fence or a
@@ -153,10 +179,36 @@ public partial class Main : Node2D
 				npc.Node.Position = ClampNpcPosition(
 					npc.Node.Position + toTarget.Normalized() * npc.Speed * (float)delta,
 					npc.HomeRect);
+				moving = true;
+				npc.FacingLeft = toTarget.X < 0;
+				// Walk strip: 4 frames at WalkAnimFps, indexed off a clock
+				// that only advances while walking (so the cycle resumes
+				// where it left off instead of snapping to frame 0 on
+				// every step). Texture/Hframes/Frame always switch together.
+				if (npc.WalkTexture != null)
+				{
+					npc.WalkClock += delta;
+					npc.Sprite.Texture = npc.WalkTexture;
+					npc.Sprite.Hframes = 4;
+					npc.Sprite.Frame = (int)(npc.WalkClock * WalkAnimFps) % 4;
+				}
 			}
+			// Stopped: back to the single-frame idle so the 256x512 idle
+			// is never sliced 4 ways (restores Hframes = 1, Frame = 0).
+			// A fallback NPC (no walk strip) never left its idle.
+			if (!moving && npc.WalkTexture != null)
+			{
+				npc.Sprite.Texture = npc.IdleTexture;
+				npc.Sprite.Hframes = 1;
+				npc.Sprite.Frame = 0;
+			}
+			// Walk strips face right; mirror for leftward travel. Fallback
+			// NPCs stay unflipped (idle only, facing right).
+			if (npc.WalkTexture != null)
+				npc.Sprite.FlipH = npc.FacingLeft;
 		}
 
-		// Walking away from a chat ends it. Never while Bram's shop
+		// Walking away from a chat ends it. Never while Sombra's shop
 		// is open: the shop rides on the same dialogue coupling, and
 		// CloseShop is the one thing that tears it down.
 		if (_talkingNpc != null
@@ -182,7 +234,7 @@ public partial class Main : Node2D
 		if (npc.IsTrader)
 		{
 			// Talking to the trader opens the shop, not a dialogue.
-			// (Bram's quest offer lives in OpenShop, Main.Shop.cs.)
+			// (Sombra's quest offer lives in OpenShop, Main.Shop.cs.)
 			OpenShop();
 			return;
 		}
@@ -198,43 +250,43 @@ public partial class Main : Node2D
 		GD.Print($"[npc] Talked to {npc.Name} ({npc.Role}).");
 	}
 
-	// feat/villagers: one-step fetch quests, paid on talk. Mabel
-	// takes 3 corn for 30g; Pip takes 2 berries for strange corn.
+	// feat/villagers: one-step fetch quests, paid on talk. Tracer
+	// takes 3 corn for 30g; D.Va takes 2 berries for 1 strange corn.
 	// The reward always beats selling (corn 8g, berries 2g), so a
 	// delivery is never a loss — the quest is a reason to talk, not
-	// a tax. Bram's quest is a sale, not a handover (see
-	// ClaimBramStrangeCornBonus, Main.cs).
+	// a tax. Sombra's quest is the first-strange-corn sale bonus,
+	// not a handover (claimed in Main.cs).
 	private void CompleteQuestIfReady(Npc npc)
 	{
-		if (npc.Name == "Mabel" && _mabelQuest == 1 && _corn >= 3)
+		if (npc.Name == "Tracer" && _tracerQuest == 1 && _corn >= 3)
 		{
 			_corn -= 3;
 			_gold += 30;
-			_mabelQuest = 2;
-			Flash("Mabel beams: \"Three good corn — the pantry's full, dear.\" +30g.");
-			GD.Print("[quest] Mabel's quest done: 3 corn delivered, +30g.");
+			_tracerQuest = 2;
+			Flash("Tracer beams: \"Three good corn — pantry's stocked! You're quicker than me.\" +30g.");
+			GD.Print("[quest] Tracer's quest done: 3 corn delivered, +30g.");
 		}
-		else if (npc.Name == "Pip" && _pipQuest == 1 && _berries >= 2)
+		else if (npc.Name == "D.Va" && _dvaQuest == 1 && _berries >= 2)
 		{
 			_berries -= 2;
 			_exoticCorn++;
-			_pipQuest = 2;
-			Flash("Pip grins: \"Fine cuttings, these. Here's the strange corn I saved.\" +1 strange corn.");
-			GD.Print("[quest] Pip's quest done: 2 berries delivered, +1 strange corn.");
+			_dvaQuest = 2;
+			Flash("D.Va grins: \"Fine berries! Here's the strange corn I saved — GG!\" +1 strange corn.");
+			GD.Print("[quest] D.Va's quest done: 2 berries delivered, +1 strange corn.");
 		}
 	}
 
 	private void OfferQuestIfNew(Npc npc)
 	{
-		if (npc.Name == "Mabel" && _mabelQuest == 0)
+		if (npc.Name == "Tracer" && _tracerQuest == 0)
 		{
-			_mabelQuest = 1;
-			GD.Print("[quest] Mabel's quest offered: bring 3 corn for 30g.");
+			_tracerQuest = 1;
+			GD.Print("[quest] Tracer's quest offered: bring 3 corn for 30g.");
 		}
-		else if (npc.Name == "Pip" && _pipQuest == 0)
+		else if (npc.Name == "D.Va" && _dvaQuest == 0)
 		{
-			_pipQuest = 1;
-			GD.Print("[quest] Pip's quest offered: bring 2 berries for strange corn.");
+			_dvaQuest = 1;
+			GD.Print("[quest] D.Va's quest offered: bring 2 berries for strange corn.");
 		}
 	}
 
@@ -265,49 +317,80 @@ public partial class Main : Node2D
 	}
 
 	// Dialogue is computed at talk time so it can react to Influence:
-	// Mabel's opener and Pip's third line change once the farm starts
-	// changing (tier 1, Influence 25 — the same threshold that opens
-	// the exotic grove). feat/villagers: Mabel also gets a tier-2
-	// opener (she remembers the farm changing again at 50), and each
-	// villager carries a quest line second — the ask while the quest
-	// is open, the memory line once it is done.
+	// each villager's opener changes once the farm starts changing
+	// (tier 1, Influence 25 — the same threshold that opens the exotic
+	// grove) and again at tier 2 (Influence 50 — the preserves tier).
+	// feat/villagers: Tracer and D.Va also carry a quest line second —
+	// the ask while the quest is open, the memory line once it is done.
 	private List<string> DialogueLines(Npc npc)
 	{
-		if (npc.Name == "Mabel")
+		if (npc.Name == "Tracer")
 		{
-			var opener = _influenceTier >= 2
-				? "Mabel: \"The farm hums different now — deeper, like a held breath. Whatever you're growing, dear, it's listening back.\""
-				: _influenceTier >= 1
-					? "Mabel: \"The farm hums at dusk now — I feel it in my knees before I hear it. Something's waking, dear. Mind what you feed it.\""
-					: "Mabel: \"Sixty years I've tilled this dirt and it never once hummed. Mind what you plant, dear.\"";
+			var opener = _influenceTier >= Influence.PreservesTier
+				? "Tracer: \"That hum's everywhere now — like the farm's holding its breath for the drop. Whatever you're growing, don't slow down!\""
+				: _influenceTier >= Influence.GateTier
+					? "Tracer: \"Whoa — the whole farm's humming now. I ran a lap just to feel it. Something's waking up out there, so keep up!\""
+					: "Tracer: \"You're the new farmer? Brilliant! I'm Tracer — fastest hands in the village. Keep those plots moving, yeah?\"";
 			var lines = new List<string>
 			{
 				opener,
-				_mabelQuest == 2
-					? "Mabel: \"You brought the corn — the pantry's full, dear. This farm feeds us because you feed it.\""
-					: "Mabel: \"The pantry's running low, dear. Bring me 3 corn and I'll pay you 30g for the trouble.\"",
-				"Mabel: \"Your corn grows straight and true. Whatever else you grow... keep it fed, and keep it kind.\"",
-				"Mabel: \"Bram overcharges for corn, but his coin is honest. Pip knows the grove better than any of us.\""
+				_tracerQuest == 2
+					? "Tracer: \"Three corn, just like that — pantry's stocked and you beat my record. Didn't think that was possible.\""
+					: "Tracer: \"Running low on corn here — bring me 3 and I'll make it worth 30g. Quick as you like!\"",
+				"Tracer: \"D.Va hauls the crates, Sombra keeps the shelves stocked with remedies, Mercy patches up whoever ignores them. Me? I keep everyone moving.\"",
+				"Tracer: \"If the corn ever starts glowing purple, come find me first. I've got a feeling things are about to get interesting.\""
 			};
 			return lines;
 		}
-		if (npc.Name == "Pip")
+		if (npc.Name == "D.Va")
 		{
 			var lines = new List<string>
 			{
-				"Pip: \"The grove to the south? The way only opens when the farm itself changes. Grow something strange — the land will notice.\"",
-				"Pip: \"Starblooms fold into strange corn if you gather them gentle. Plant that, and the farm starts to hum.\""
+				"D.Va: \"The grove to the south? It only unlocks when the farm itself changes. Grow something strange — the land will notice. Trust me, I've done the grind.\"",
+				"D.Va: \"Starblooms fold into strange corn if you gather them gentle. Plant that, and the farm starts to hum — that's the good RNG.\""
 			};
 			if (_influenceTier >= Influence.GateTier)
-				lines.Add("Pip: \"See? The gate stands open. Mind the starling — it bites, and it drops strange corn when it falls.\"");
+				lines.Add("D.Va: \"See? Gate's open. Watch the starling — it bites, and it drops strange corn when it goes down.\"");
 			if (_influenceTier >= Influence.PreservesTier)
-				lines.Add("Pip: \"The strange corn keeps now — mash it with berries and it glows like bottled dusk. Eat it when you're dead on your feet.\"");
-			lines.Add("Pip: \"Water the strange corn twice and talk to it once. Or is it the other way round? I forget.\"");
+				lines.Add("D.Va: \"Strange corn preserves now — mash it with berries and it glows like dusk. Eat it when your bar's fully empty.\"");
+			lines.Add("D.Va: \"Water the strange corn twice and talk to it once. Or is it the other way round? Whatever — it works.\"");
 			// feat/villagers: quest line second, right after the
 			// opener — the ask while open, the memory once done.
-			lines.Insert(1, _pipQuest == 2
-				? "Pip: \"Those berries made fine cuttings, thanks. The grove remembers kindness, and so do I.\""
-				: "Pip: \"I'm short on berries for my cuttings — bring me 2 and I'll trade you strange corn I saved.\"");
+			lines.Insert(1, _dvaQuest == 2
+				? "D.Va: \"Those berries made great cuttings, thanks. The grove remembers kindness — and so do I. GG.\""
+				: "D.Va: \"I'm low on berries for my cuttings — bring me 2 and the strange corn I saved is yours.\"");
+			return lines;
+		}
+		if (npc.Name == "Mercy")
+		{
+			var opener = _influenceTier >= Influence.PreservesTier
+				? "Mercy: \"The whole farm is humming and the night air feels charged. I'll keep my kit ready — and you keep an eye on your energy, yes?\""
+				: _influenceTier >= Influence.GateTier
+					? "Mercy: \"The farm hums now — I can feel it when I walk the rows. It isn't a sickness... but do rest. Even heroes need to recover.\""
+					: "Mercy: \"Hold still — you look run ragged already. I'm Mercy, the village healer. Eat something and rest before you collapse, hm?\"";
+			var lines = new List<string>
+			{
+				opener,
+				"Mercy: \"Three good meals a day and an early night — that's the best medicine. Though I'll patch you up if you forget.\"",
+				"Mercy: \"Tracer never slows down and D.Va never sits still. When either of them sends you to me, I'll know why.\"",
+				"Mercy: \"Sombra's remedies work. Just ask what's in them before you drink — I'm a healer, not a detective.\""
+			};
+			return lines;
+		}
+		if (npc.Name == "Widowmaker")
+		{
+			var opener = _influenceTier >= Influence.PreservesTier
+				? "Widowmaker: \"The dusk lingers purple over the fields now. I could cut a cloak that colour. The land is waiting — I know patience.\""
+				: _influenceTier >= Influence.GateTier
+					? "Widowmaker: \"The farm's influence has changed the light here. Tolerable. Even... interesting. Keep growing.\""
+					: "Widowmaker: \"A new farmer. How rustic. I'm Widowmaker — the village's seamstress, for what it's worth.\"";
+			var lines = new List<string>
+			{
+				opener,
+				"Widowmaker: \"Tracer runs everywhere. Mercy worries over everyone. I watch. One of those is a proper use of time.\"",
+				"Widowmaker: \"Bring me a strange-corn husk someday. The sheen would make a lovely lining — nothing more.\"",
+				"Widowmaker: \"Sombra sells her little bottles and calls it medicine. I sell patience, cut to fit. Mine lasts longer.\""
+			};
 			return lines;
 		}
 		return new List<string> { $"{npc.Name}: \"...\"" };

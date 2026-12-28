@@ -158,16 +158,17 @@ public partial class Main : Node2D
 	private bool _hasSturdyHoe;
 	private bool _hasStoneMill; // fix/feel: stone mill, corn sells +2g
 	// Quest state (feat/villagers): one simple quest per villager —
-	// 0 not offered, 1 offered (active), 2 done. Mabel wants 3 corn
-	// (reward 30g — the shop food price, 10g each, so delivering
-	// beats selling at 8g); Pip wants 2 berries (reward 1 strange
-	// corn); Bram wants the first strange corn sold (reward +10g
-	// bonus on that sale). No friendship meter, no quest-log UI —
-	// offers and completions ride on dialogue, the shop panel, and
-	// Flash messages; the done state is how each NPC "remembers".
-	private int _mabelQuest;
-	private int _pipQuest;
-	private int _bramQuest;
+	// 0 not offered, 1 offered (active), 2 done. Tracer the farmer
+	// wants 3 corn (reward 30g — the shop food price, 10g each, so
+	// delivering beats selling at 8g); D.Va the farmhand wants 2
+	// berries (reward 1 strange corn); Sombra the apothecary wants
+	// the first strange corn sold (reward +10g bonus on that sale).
+	// No friendship meter, no quest-log UI — offers and completions
+	// ride on dialogue, the shop panel, and Flash messages; the done
+	// state is how each NPC "remembers".
+	private int _tracerQuest;
+	private int _dvaQuest;
+	private int _sombraQuest;
 
 	private CharacterBody2D _player = null!;
 	// The player is an animated 8-direction isometric sprite (Grab3D
@@ -275,13 +276,16 @@ public partial class Main : Node2D
 	// art/_generated/clean/. The exotic grove floor has no art-family
 	// equivalent and keeps its generated tile at every influence tier; the
 	// exotic plant is a gatherable; the strange animal is the exotic
-	// critter. The villagers got their roles in feat/npcs: Mabel, Bram
-	// (trader) and Pip — see BuildNpcs(). (Forest/mine floors moved to the
-	// per-tier family bank above.)
+	// critter. The villagers were recast in feat/overwatch-villagers:
+	// Tracer, D.Va, Sombra (trader), Mercy and Widowmaker — see
+	// BuildNpcs(). (Forest/mine floors moved to the per-tier family bank
+	// above.)
 	private Texture2D _texGroundExotic = null!;
-	private Texture2D _texVillager1 = null!;
-	private Texture2D _texVillager2 = null!;
-	private Texture2D _texVillager3 = null!;
+	// Villager sprite sets (recast 2026-12-21): one idle frame per slug,
+	// plus an optional 4-frame walk strip (missing when a slug fell back
+	// to the static approved-roll fit).
+	private readonly Dictionary<string, Texture2D> _texVillagerIdle = new();
+	private readonly Dictionary<string, Texture2D> _texVillagerWalk = new();
 	private Texture2D _texExoticPlant = null!;
 	private Texture2D _texAnimalStrange = null!;
 	// Critters: one side-on idle frame each, cleaned to the same
@@ -461,9 +465,15 @@ public partial class Main : Node2D
 					: null;
 			}
 		_texGroundExotic = GD.Load<Texture2D>("res://art/_generated/clean/ground-exotic.png");
-		_texVillager1 = GD.Load<Texture2D>("res://art/_generated/clean/villager-1.png");
-		_texVillager2 = GD.Load<Texture2D>("res://art/_generated/clean/villager-2.png");
-		_texVillager3 = GD.Load<Texture2D>("res://art/_generated/clean/villager-3.png");
+		_texVillagerIdle.Clear();
+		_texVillagerWalk.Clear();
+		foreach (var slug in VillagerSlugs)
+		{
+			_texVillagerIdle[slug] = GD.Load<Texture2D>($"res://art/_generated/clean/villager-{slug}-idle.png");
+			var walkPath = $"res://art/_generated/clean/villager-{slug}-walk.png";
+			if (ResourceLoader.Exists(walkPath))
+				_texVillagerWalk[slug] = GD.Load<Texture2D>(walkPath);
+		}
 		_texExoticPlant = GD.Load<Texture2D>("res://art/_generated/clean/exotic-plant.png");
 		_texAnimalStrange = GD.Load<Texture2D>("res://art/_generated/clean/animal-strange.png");
 
@@ -794,11 +804,11 @@ public partial class Main : Node2D
 	// when includeGathered is set (the shop) — wood, berries, stone,
 	// ore. Decrements the item, pays the player, and reports what sold
 	// so each caller can keep its own wording.
-	private bool TrySellOne(bool includeGathered, out string what, out int price, out bool bramBonus)
+	private bool TrySellOne(bool includeGathered, out string what, out int price, out bool sombraBonus)
 	{
 		what = "";
 		price = 0;
-		bramBonus = false;
+		sombraBonus = false;
 
 		if (_corn > 0)
 		{
@@ -809,12 +819,12 @@ public partial class Main : Node2D
 		else if (_exoticCorn > 0)
 		{
 			_exoticCorn--;
-			// feat/villagers: Bram's quest pays +10g on the first
-			// strange-corn sale after he asks for one.
-			var bonus = ClaimBramStrangeCornBonus();
+			// feat/villagers: Sombra's quest pays +10g on the first
+			// strange-corn sale after she asks for one.
+			var bonus = ClaimSombraStrangeCornBonus();
 			what = "strange corn";
 			price = SellExoticGold + bonus;
-			bramBonus = bonus > 0;
+			sombraBonus = bonus > 0;
 		}
 		else if (includeGathered && _wood > 0) { _wood--; what = "wood"; price = ShopSellWoodGold; }
 		else if (includeGathered && _berries > 0) { _berries--; what = "berries"; price = ShopSellBerriesGold; }
@@ -834,7 +844,7 @@ public partial class Main : Node2D
 		// Normal corn sells first; exotic corn only sells once the
 		// ordinary stock is gone, so you don't sell it by accident.
 		// Gatherables are shop-only, so the Q key never sells them.
-		if (!TrySellOne(includeGathered: false, out var what, out var price, out var bramBonus))
+		if (!TrySellOne(includeGathered: false, out var what, out var price, out var sombraBonus))
 		{
 			Flash("Nothing to sell.");
 			return;
@@ -843,8 +853,8 @@ public partial class Main : Node2D
 		if (what == "corn")
 			Flash($"Sold corn for {price}g.");
 		else
-			Flash(bramBonus
-				? $"Sold strange corn for {price}g — Bram's bonus for the first of the season."
+			Flash(sombraBonus
+				? $"Sold strange corn for {price}g — Sombra's bonus for the first of the season."
 				: $"Sold strange corn for {SellExoticGold}g. The buyer does not ask questions.");
 	}
 
@@ -860,18 +870,18 @@ public partial class Main : Node2D
 		Flash("Bought corn.");
 	}
 
-	// feat/villagers: Bram's quest — sell him the first strange corn
-	// after he asks for one, and he pays +10g over the going rate.
+	// feat/villagers: Sombra's quest — sell her the first strange corn
+	// after she asks for one, and she pays +10g over the going rate.
 	// This *claims* the bonus: it flips the quest to done and prints,
 	// so any positive return means this sale fired it. Both sale paths
 	// (Q and the shop's S) call it via TrySellOne, so either one
-	// completes it; flipping the quest is also how Bram "remembers"
+	// completes it; flipping the quest is also how Sombra "remembers"
 	// the sale afterwards (see ShopItemsText).
-	private int ClaimBramStrangeCornBonus()
+	private int ClaimSombraStrangeCornBonus()
 	{
-		if (_bramQuest != 1) return 0;
-		_bramQuest = 2;
-		GD.Print("[quest] Bram's quest done: first strange corn sold (+10g bonus).");
+		if (_sombraQuest != 1) return 0;
+		_sombraQuest = 2;
+		GD.Print("[quest] Sombra's quest done: first strange corn sold (+10g bonus).");
 		return 10;
 	}
 

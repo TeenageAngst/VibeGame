@@ -273,9 +273,9 @@ public partial class Main : Node2D
 			HasSturdyHoe = _hasSturdyHoe,
 			HasStoneMill = _hasStoneMill,
 			Influence = _influence,
-			MabelQuest = _mabelQuest,
-			PipQuest = _pipQuest,
-			BramQuest = _bramQuest,
+			TracerQuest = _tracerQuest,
+			DvaQuest = _dvaQuest,
+			SombraQuest = _sombraQuest,
 			PlayerX = _player.Position.X,
 			PlayerY = _player.Position.Y
 		};
@@ -361,9 +361,18 @@ public partial class Main : Node2D
 		_influence = Mathf.Clamp(save.Influence, 0, Influence.Max);
 		_influenceTier = Influence.Tier(_influence);
 
-		_mabelQuest = Mathf.Clamp(save.MabelQuest, 0, 2);
-		_pipQuest = Mathf.Clamp(save.PipQuest, 0, 2);
-		_bramQuest = Mathf.Clamp(save.BramQuest, 0, 2);
+		if (save.Version < 5)
+		{
+			_tracerQuest = Mathf.Clamp(save.MabelQuest, 0, 2);
+			_dvaQuest = Mathf.Clamp(save.PipQuest, 0, 2);
+			_sombraQuest = Mathf.Clamp(save.BramQuest, 0, 2);
+		}
+		else
+		{
+			_tracerQuest = Mathf.Clamp(save.TracerQuest, 0, 2);
+			_dvaQuest = Mathf.Clamp(save.DvaQuest, 0, 2);
+			_sombraQuest = Mathf.Clamp(save.SombraQuest, 0, 2);
+		}
 
 		// Shared State/Kind/Timer mapping: the indexed migration loop
 		// and the positioned version-3 loop must decode identically.

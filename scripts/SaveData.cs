@@ -14,7 +14,10 @@ public class SaveData
 	// enum. Kind values 0 (corn) and 1 (strange corn) are unchanged
 	// from versions 1-3, and Crops falls back to Corn/ExoticCorn when
 	// absent, so old saves load as-is.
-	public const int CurrentVersion = 4;
+	// Version 5: recast villagers — quests are TracerQuest/DvaQuest/
+	// SombraQuest. Legacy MabelQuest/PipQuest/BramQuest are kept only
+	// so v1-4 saves can migrate; v5 writes them as 0.
+	public const int CurrentVersion = 5;
 
 	public int Version { get; set; } = CurrentVersion;
 	public string SavedAt { get; set; } = "";
@@ -48,9 +51,14 @@ public class SaveData
 	public bool HasStoneMill { get; set; }
 
 	public int Influence { get; set; }
+	// Version 5: recast villager quests. Legacy v1-4 fields below are
+	// read only when Version < 5 and written as 0 by v5.
 	public int MabelQuest { get; set; }
 	public int PipQuest { get; set; }
 	public int BramQuest { get; set; }
+	public int TracerQuest { get; set; }
+	public int DvaQuest { get; set; }
+	public int SombraQuest { get; set; }
 
 	public float PlayerX { get; set; }
 	public float PlayerY { get; set; }

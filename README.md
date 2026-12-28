@@ -43,23 +43,23 @@ the farm start to reflect the strange stuff you bring back.
   - 50-74 **The farm is changing** — stronger purple, "Shadows linger a little longer here now."
   - 75-100 **Gloom Hollow** — deep purple, "The farm hums with strange light. The village will notice."
 - **Energy:** farm actions cost energy; eating restores energy (unchanged).
-- **Villagers:** three NPCs live on the dirt east of the plots — Mabel
-  (elder farmer), Bram (shopkeeper), Pip (gardener). They wander slowly
-  around their home patch and have floating name tags. Walk up and press
-  E to talk; each has a few lines, and Mabel's opener and one of Pip's
-  lines change once Influence reaches 25 (the farm changing is village
-  news). Talking to Bram opens his shop instead of a dialogue.
-- **Bram's shop:** 1 buys corn (10g), 2 buys strange corn (30g). S sells:
-  corn 8g, strange corn 24g, then wood 3g, berries 2g, stone 3g, ore 6g.
-  While the shop is open, Esc closes it (it does not quit the game) and
-  Q/B/R/E/Space and movement do nothing until it is closed.
+- **Villagers:** five NPCs live in the village west beyond the forest —
+  Tracer (farmer), D.Va (farmhand), Sombra (apothecary), Mercy (healer),
+  Widowmaker (seamstress). They wander their home patches and have floating
+  name tags. Walk up and press E to talk; each has a few lines, and their
+  openers change as Influence rises (the farm changing is village news).
+  Talking to Sombra opens her apothecary instead of a dialogue.
+- **Sombra's apothecary:** 1 buys corn (10g), 2 buys strange corn (30g).
+  S sells: corn 8g, strange corn 24g, then wood 3g, berries 2g, stone 3g,
+  ore 6g. While the shop is open, Esc closes it (it does not quit the
+  game) and Q/B/R/E/Space and movement do nothing until it is closed.
 - **Crafting:** press C to open the workbench panel. Three recipes,
   all from things you already gather: 1 — hearty meal (1 corn +
   2 berries), eat it with F for +60 energy; 2 — strange fertiliser
   (1 strange corn + 1 ore), use it with G on the highlighted growing plot
   and the crop is ready at once; 3 — sturdy hoe (2 ore + 3 wood, one-time),
   every harvest yields +1 from then on. Refusals cost nothing.
-  Bram does not sell tools — crafting is your own workbench.
+  Sombra does not sell tools — crafting is your own workbench.
 - **Automation:** press T while a living wild critter is highlighted and
   you carry strange corn to tame it (consumes 1, one helper at a time). The
   tamed critter (gold-tinted) walks to the nearest ready plot and
@@ -86,8 +86,8 @@ the farm start to reflect the strange stuff you bring back.
   get the starter positions, and the building list starts empty.
 
 ## Controls
-- Arrows / WASD — move. (Blocked while a full-screen menu or Bram's shop
-  is open.)
+- Arrows / WASD — move. (Blocked while a full-screen menu or Sombra's
+  apothecary is open.)
 - E — act on the highlighted target: talk, shop, plant, harvest, gather,
   till bare ground, inspect a building, or strike a wild critter. Space
   is an alias for E.
