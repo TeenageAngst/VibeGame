@@ -1,0 +1,19 @@
+{
+  "character": "tracer",
+  "stage": "1-sculpt-benchmark",
+  "refs_locked": true,
+  "refs": {
+    "head_sheet": "art/characters/canon3d/tracer/refs/tracer_360_head_sheet.jpg",
+    "fullbody_sheet": "art/characters/canon3d/tracer/refs/tracer_360_fullbody_sheet.jpg",
+    "head_views_dir": "art/characters/canon3d/tracer/refs/head_views"
+  },
+  "active_source": "pending",
+  "candidates": {
+    "local_comfy": [],
+    "cloud_fal": []
+  },
+  "winner_highpoly_glb": null,
+  "retopo_blend": null,
+  "rigged_blend": null,
+  "notes": "Stage 0 refs locked. Ready for Stage 1 multi-view 3D benchmark via Local ComfyUI (TRELLIS.2 + UltraShape 1.0 / Hunyuan3D 2.1) and/or Antigravity fal.ai (Tripo H3.5 / Hunyuan3D 3.1 / TRELLIS.2 / Rodin v2.5). Evaluate all candidates with tools/char3d/studio/qa_ai_mesh.py."
+}

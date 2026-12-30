@@ -1,10 +1,31 @@
 """Stage-id dispatcher. Each task wires its runner in with register()."""
 
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-BLENDER_EXE = Path(r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe")
+
+
+def resolve_blender_exe() -> Path:
+    env = os.environ.get("BLENDER_EXE")
+    if env:
+        return Path(env)
+    found = shutil.which("blender")
+    if found:
+        return Path(found)
+    for cand in (
+        Path(r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"),
+        Path(r"C:\Program Files\Blender Foundation\Blender 5.0\blender.exe"),
+        Path.home() / ".local/bin/blender",
+    ):
+        if cand.exists():
+            return cand
+    return Path(r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe")
+
+
+BLENDER_EXE = resolve_blender_exe()
 
 STAGE_RUNNERS = {}
 

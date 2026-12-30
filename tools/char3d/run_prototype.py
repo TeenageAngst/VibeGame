@@ -10,7 +10,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from tools.char3d import state, stages  # noqa: E402
-BLENDER_EXE = Path(r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe")
+BLENDER_EXE = stages.BLENDER_EXE
 ANCHOR = REPO / "art/characters/sheets/comfy-tracer-fantasy-238184040549.png"
 REQUIRED_NODES = ("Pixal3DMultiViewConditioning", "Save3DAdvanced", "ImageCropToMask",
                   "InvertMask", "LoadImage", "Trellis2ShapeStage", "Trellis2UpsampleStage",
